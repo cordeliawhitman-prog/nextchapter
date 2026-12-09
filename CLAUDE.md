@@ -36,4 +36,5 @@ NextChapter is an MIS325 final project: an adaptive book-recommendation quiz tha
 - `npm run dev`: local dev server at http://localhost:3000
 - `npm run check`: lint + typecheck + unit tests
 - `npm run build`: production build check
+- Windows: stopping a background `npm run dev` can leave Next.js child processes holding port 3000. Stop them with `taskkill /PID <pid> /T /F`.
 - A phase is done only when `npm run check` and `npm run build` pass and the feature is verified in the preview.

@@ -7,8 +7,8 @@
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Project setup | ✅ Complete (2026-12-08) |
-| 1 | Design foundation + homepage | ⏳ Awaiting approval to start |
-| 2 | Supabase database + anonymous sessions | Not started |
+| 1 | Design foundation + homepage | ✅ Complete (2026-12-08, design approved) |
+| 2 | Supabase database + anonymous sessions | ⏳ Awaiting approval to start |
 | 3 | Adaptive quiz (rule-based) | Not started |
 | 4 | Favorite books (Open Library search) | Not started |
 | 5 | Rule-based recommendations + results page (**MVP complete**) | Not started |
@@ -183,4 +183,5 @@ One question per screen, progress indicator, Back/Next, editable answers, Start 
 - 2026-12-08: Open Library app identifier "NextChapter MIS325 Student Project"; no email without asking.
 - 2026-12-08: Private GitHub repo `nextchapter`; made public for final submission only after a credentials review and the student's approval.
 - 2026-12-08: Demo runs locally on the student's current laptop. No Vercel or public hosting.
+- 2026-12-08 (Phase 1): Typography is Libre Caslon Display (headings) + Libre Franklin (body), self-hosted via `next/font`. The signature element is a drawn bookshelf in the hero (spines carry no titles, so no invented books) with a one-time rise animation that respects reduced motion. Gold is decorative only (fails contrast as text). Placeholder `/quiz` and `/saved` pages plus a styled 404 keep navigation working until later phases.
 - 2026-12-08 (Phase 0): Next.js 16.5.1, React 19.3, Tailwind 4.3, ESLint 10, Vitest 5. `@types/node` raised to ^26 to match Node 26 and resolve a Vitest peer-dependency conflict.
