@@ -1,0 +1,186 @@
+# NextChapter — Development Plan
+
+> Approved plan for the MIS325 final project. Keep this file updated as phases are completed or decisions change (see "Status" and "Decision log").
+
+## Status
+
+| Phase | Name | Status |
+|---|---|---|
+| 0 | Project setup | ✅ Complete (2026-12-08) |
+| 1 | Design foundation + homepage | ⏳ Awaiting approval to start |
+| 2 | Supabase database + anonymous sessions | Not started |
+| 3 | Adaptive quiz (rule-based) | Not started |
+| 4 | Favorite books (Open Library search) | Not started |
+| 5 | Rule-based recommendations + results page (**MVP complete**) | Not started |
+| 6 | Saved books + refinement | Not started |
+| 7 | Ollama local AI (proof-of-concept first) | Not started |
+| 8 | AI follow-up question | Not started (optional) |
+| 9 | Polish, accessibility, demo prep | Not started (partly optional) |
+
+## 1. Summary
+
+NextChapter is a book-discovery web app for college students and casual readers. Users take a short, conversational, adaptive quiz (~2 minutes, 6–8 screens), optionally pick up to 3 favorite books, and receive 3–5 **verified** Open Library recommendations with personalized explanations. They can save books, refine results ("More Like This" / "Not for Me"), and copy recommendations as text. No account is required. It runs **locally only** on the student's laptop for the class demo, at **zero cost**.
+
+## 2. Constraints (non-negotiable)
+
+- **$0 budget**: free tiers and free/open-source tools only. No paid APIs, no billing enabled.
+- **Local only**: `npm run dev` on localhost. No Vercel, no public hosting, no custom domain.
+- **Never fabricate** book titles, authors, descriptions, page counts or other catalog data.
+- **Never claim content filtering is guaranteed**; Open Library subject data is incomplete.
+- **Clearly label** AI-generated vs. rule-based recommendations.
+- Secrets stay server-side and are never committed.
+- Footer on every page: "Made for MIS325". Consistent visual design across all pages.
+- One phase at a time, following Explore → Plan → Code → Commit; stop for approval between phases.
+
+## 3. Hardware assessment (checked 2026-12-08)
+
+- ASUS ROG Zephyrus G14: Ryzen 7 5800HS (8C/16T), 16 GB RAM, **NVIDIA RTX 3060 Laptop 6 GB VRAM**.
+- Disk: ~22 GB free on C: at planning time (tight; aim for 30 GB+ before installing Ollama).
+- RAM: heavy background apps; close extras when running the model.
+- Verdict: a **3–4B-parameter instruct model** (~2–3 GB, Q4) fits fully in VRAM; 7–8B is a stretch option.
+
+## 4. AI approach
+
+- **Primary:** Ollama running locally (free, no account, offline, private). JSON-schema structured output.
+- **Phase 7 starts with a proof-of-concept**: re-check disk/RAM, install Ollama, pull a small model, measure load time, speed, VRAM use and JSON reliability over repeated runs before the app depends on it.
+- **Gemini:** skipped unless Ollama proves unsuitable. Never enable billing. (Free tier: 18+, inputs may be reviewed by humans and used to improve Google products.)
+- **Fallback (always available):** rule-based scoring over Open Library candidates with template explanations.
+
+## 5. Architecture
+
+```
+Browser (Next.js App Router + React + TypeScript + Tailwind)
+  /  ·  /quiz  ·  /results/[sessionId]  ·  /saved
+        │
+Next.js server on localhost:3000 (route handlers)
+  /api/books/search ─────────────► Open Library
+  /api/recommendations ─┬────────► Open Library (candidates)
+  /api/recommendations/refine ├──► Ollama (localhost:11434): rank + explain
+  /api/quiz/follow-up ──┘       └► fallback: rule-based scoring
+  /api/health/ai
+        │
+Supabase free project (Postgres + anonymous auth + row-level security)
+```
+
+- AI and Open Library calls happen only on the server.
+- Browser uses only the Supabase publishable key; RLS protects data. Secret key is server-only.
+- `.claude/launch.json` starts the dev server for Claude Code's preview.
+
+## 6. Directory structure
+
+```
+nextchapter/
+├─ .env.example / .env.local (ignored)
+├─ .claude/launch.json
+├─ PLAN.md · CLAUDE.md · README.md
+├─ supabase/ migrations/ · seed.sql
+├─ src/
+│  ├─ app/  page.tsx · quiz/ · results/[sessionId]/ · saved/ · api/…
+│  ├─ components/ ui/ · layout/ · quiz/ · books/
+│  └─ lib/ openlibrary/ · recommend/ · ai/ · quiz/ · supabase/ · site.ts
+└─ tests/ (fixtures + unit tests)
+```
+
+## 7. Pages and components
+
+- **Pages:** Home, Quiz, Results, Saved books, Not-found/error.
+- **Components:** SiteHeader, SiteFooter, Button, ProgressBar, OptionGrid, Chip, BookSearch, BookCover (placeholder when missing), BookCard, RefineActions, CopyButton, Skeleton, Toast, RecommendationSourceBadge (AI vs. rule-based).
+
+## 8. Quiz structure
+
+Questions use **`show_if` conditions** (not hard-coded next pointers), so changing an earlier answer recomputes later screens and drops answers that no longer apply.
+
+| # | Screen | Shown when |
+|---|---|---|
+| 1 | Fiction / Nonfiction / Surprise me | Always |
+| 2a | Genres (up to 3) | Fiction |
+| 2b | Topics (up to 3) | Nonfiction |
+| 2c | Combined genres + topics | Surprise me |
+| 3 | Desired feeling / mood | Always |
+| 4 | Pace (slow burn ↔ page-turner) | Always |
+| 5 | Reading time + preferred length | Always |
+| 6 | Adult / Young adult / Either | Always |
+| 7 | Topics/themes to avoid (best-effort) | Always |
+| 8 | Favorite books, optional, up to 3 | Always |
+| +1 | AI follow-up (multiple choice) | Only if AI is available and answers are vague |
+
+One question per screen, progress indicator, Back/Next, editable answers, Start over, answers persisted to the session.
+
+## 9. Database schema (Supabase)
+
+| Table | Key fields | Access (RLS) |
+|---|---|---|
+| `questions` | id, sort_order, prompt, helper_text, type, options (jsonb with tags), show_if (jsonb), is_active | Public read only |
+| `quiz_sessions` | id, user_id, answers (jsonb), favorite_book_keys, status, ai_used, created_at, updated_at | Owner only |
+| `recommendations` | id, session_id, book_key, round, rank, explanation, source (`ai`/`rules`), feedback, created_at; unique(session_id, book_key) | Owner only (via session) |
+| `books` | key (OL work id), title, authors, cover_id, first_publish_year, subjects, description (nullable), page_count, fetched_at | Public read; server-only write |
+| `saved_picks` | id, user_id, book_key, session_id, created_at; unique(user_id, book_key) | Owner only |
+
+- Anonymous sign-in gives each browser a user id; policies use `user_id = auth.uid()`.
+- CRUD: Create sessions/recommendations/saved picks · Read questions/books/saved · Update answers/feedback · Delete saved picks.
+
+## 10. Open Library integration
+
+- `search.json` with limited `fields`; `/works/{id}.json` for descriptions (final picks only); covers via `covers.openlibrary.org/b/id/{id}-M.jpg`.
+- Identify the app as **"NextChapter MIS325 Student Project"** (no email without the student's permission).
+- Single server-side client: request throttling, 5 s timeouts, in-memory cache for searches, `books` table cache.
+- Favorite search: proxied through `/api/books/search`, 3+ characters, ~300 ms debounce, max 8 results.
+- Handle `description` as string or `{ value }`; placeholder for missing covers; show "No description available from Open Library" when missing. Deduplicate editions by work key + normalized title/author.
+
+## 11. Recommendation engine
+
+1. **Retrieve** ~40–60 candidates from Open Library using subjects mapped from answers and favorite books.
+2. **Filter**: remove favorites, already-shown and "Not for Me" books; apply audience, length and avoid-list (best-effort).
+3. **Score** with rules (subject/mood overlap, length fit, favorite similarity, light popularity boost) → top 12.
+4. **AI rank + explain** (if available): model returns candidate IDs + explanations as JSON; IDs validated; invalid/duplicate IDs replaced from the rule ranking; timeout → fallback.
+5. **Fallback**: top 5 by score with template explanations. Results labeled "Picked by our local AI" vs. "Picked by our matching rules".
+6. **Refine**: More Like This boosts that book's subjects/author; Not for Me removes it, penalizes its subjects and backfills. Original quiz answers preserved; no repeats within a session.
+
+## 12. Roadmap (MVP = Phases 0–6)
+
+| Phase | Work | Done when |
+|---|---|---|
+| 0 | Next.js + TS + Tailwind + ESLint, Vitest, git, private GitHub repo, launch.json, PLAN/CLAUDE/README | App starts via preview; lint, typecheck, tests, build pass; pushed to private repo |
+| 1 | Design tokens, fonts, header/footer, homepage, design review | Student approves the design |
+| 2 | Supabase project (student creates), migrations, RLS, seed questions, anonymous auth | Questions load from DB; two-browser RLS test passes |
+| 3 | Quiz engine + UI | All branches walkable; Back works; refresh keeps answers |
+| 4 | Open Library client + favorite-book search | Search/select/remove works; max 3 enforced |
+| 5 | Rule-based recommendations + results + copy-as-text | 10 test profiles each get 3–5 verified, unique books with working links, AI off |
+| 6 | Saved books + More Like This / Not for Me | Saves persist across visits; refinement keeps original answers |
+| 7 | Ollama proof-of-concept, then integration with validation + fallback | PoC passes; stopping Ollama mid-demo still returns results |
+| 8 | AI follow-up question (optional) | Appears only when useful; quiz works without it |
+| 9 | Polish, accessibility, mobile, README demo script | No Lighthouse accessibility errors; demo checklist complete |
+
+**Optional enhancements:** AI follow-up, Gemini provider, paper texture, printable list, Playwright end-to-end tests.
+
+## 13. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| OneDrive sync issues | Project lives at `C:\dev\nextchapter` (outside OneDrive); GitHub is the backup |
+| Low disk / RAM | Verify before installing Ollama; close extra apps |
+| Small model gives weak/invalid output | JSON schema + validation, short candidate list, one retry, rule fallback |
+| Cold model load latency | Warm-up via health check; friendly loading state |
+| Supabase free project pauses after ~1 week idle | Open the dashboard the day before the demo (README checklist) |
+| Open Library slow / incomplete | Timeouts, caching, placeholders, never invent data |
+| Messy subjects → imperfect YA/avoid filters | Best-effort filtering with honest UI wording |
+| Cleared cookies lose saved books | Explained on the saved page |
+| Ollama not running during demo | Automatic fallback + "AI off" indicator |
+
+## 14. Testing strategy
+
+- Every phase: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build` must pass.
+- Unit tests (Vitest): quiz branching, filters, scoring, Open Library parsing (fixtures), AI output validation, deduplication.
+- Manual: Claude Code preview at desktop and mobile widths; keyboard-only walkthrough.
+- Security: normal window vs. private window must have separate data.
+- 10 reader-profile scenarios with AI on and off.
+
+## Decision log
+
+- 2026-12-08: Project at `C:\dev\nextchapter`; MIS325 folder and bill-splitter left untouched.
+- 2026-12-08: Ollama approved, gated on a storage/memory check and a proof-of-concept. Gemini skipped unless Ollama is unsuitable.
+- 2026-12-08: Student creates the Supabase project themself with step-by-step guidance.
+- 2026-12-08: Open Library app identifier "NextChapter MIS325 Student Project"; no email without asking.
+- 2026-12-08: Private GitHub repo `nextchapter`; made public for final submission only after a credentials review and the student's approval.
+- 2026-12-08: Demo runs locally on the student's current laptop. No Vercel or public hosting.
+- 2026-12-08 (Phase 0): Next.js 16.5.1, React 19.3, Tailwind 4.3, ESLint 10, Vitest 5. `@types/node` raised to ^26 to match Node 26 and resolve a Vitest peer-dependency conflict.
