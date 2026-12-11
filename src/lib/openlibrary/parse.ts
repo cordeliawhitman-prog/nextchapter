@@ -176,3 +176,92 @@ export function buildSearchQuery(text: string): string {
   if (last.length >= 2 && /^[\p{L}\p{N}']+$/u.test(last)) words[words.length - 1] = `${last}*`;
   return words.join(" ");
 }
+
+/** Extra fields requested when gathering recommendation candidates. */
+export const CANDIDATE_FIELDS = `${SEARCH_FIELDS},readinglog_count,ratings_average,ratings_count,editions,editions.title,editions.language`;
+
+/** True when most letters in the text are from the Latin alphabet (English, Spanish, ...). */
+export function isMostlyLatin(text: string): boolean {
+  const letters = text.match(/\p{L}/gu) ?? [];
+  if (letters.length === 0) return false;
+  const latin = letters.filter((ch) => /\p{Script=Latin}/u.test(ch)).length;
+  return latin / letters.length >= 0.6;
+}
+
+/**
+ * A possible recommendation: the book plus data used only for ranking.
+ * `allSubjects` keeps every subject (not just the first 25) so the
+ * skip-list check sees as many tags as Open Library has.
+ */
+export type Candidate = {
+  book: BookSummary;
+  allSubjects: string[];
+  /** How many Open Library readers have the book on a reading-log shelf. */
+  readingLogCount: number;
+  ratingsAverage: number | null;
+  ratingsCount: number;
+};
+
+const editionsSchema = z
+  .object({
+    docs: z.array(z.object({ title: z.string().optional(), language: z.array(z.string()).optional() }).catch({})),
+  })
+  .optional()
+  .catch(undefined);
+
+const candidateExtrasSchema = z.object({
+  subject: optionalStrings,
+  editions: editionsSchema,
+  readinglog_count: z.number().int().nonnegative().optional().catch(undefined),
+  ratings_average: z.number().min(0).max(5).optional().catch(undefined),
+  ratings_count: z.number().int().nonnegative().optional().catch(undefined),
+});
+
+/** Converts a candidate search into unique works, like parseSearchResponse. */
+export function parseCandidateResponse(raw: unknown, limit: number): Candidate[] {
+  const parsed = searchResponseSchema.safeParse(raw);
+  if (!parsed.success) throw new OpenLibraryDataError("Open Library sent an unexpected search response.");
+  const books = new Map(parseSearchResponse(raw, limit).map((book) => [book.key, book]));
+
+  const candidates: Candidate[] = [];
+  for (const rawDoc of parsed.data.docs) {
+    const key = rawDoc && typeof rawDoc === "object" && "key" in rawDoc ? rawDoc.key : undefined;
+    const book = typeof key === "string" ? books.get(key) : undefined;
+    if (!book) continue;
+    books.delete(book.key); // first occurrence only
+    const extras = candidateExtrasSchema.safeParse(rawDoc);
+    const data = extras.success ? extras.data : {};
+    // When the work's main title isn't in the Latin alphabet, show the title of
+    // the English edition Open Library matched (still Open Library's own data).
+    const englishTitle = data.editions?.docs
+      .find((e) => e.language?.includes("eng") && e.title && isMostlyLatin(e.title))
+      ?.title?.trim();
+    const displayed = !isMostlyLatin(book.title) && englishTitle ? { ...book, title: englishTitle } : book;
+    candidates.push({
+      book: displayed,
+      allSubjects: uniqueCaseInsensitive(cleanStrings(data.subject)),
+      readingLogCount: data.readinglog_count ?? 0,
+      ratingsAverage: data.ratings_average ?? null,
+      ratingsCount: data.ratings_count ?? 0,
+    });
+  }
+  return candidates;
+}
+
+/**
+ * Cleans an Open Library description for display: drops the reference
+ * links and "----------" source notes some descriptions end with, and turns
+ * [text](url) links into plain text. The words themselves are unchanged.
+ */
+export function cleanDescription(text: string | null): string | null {
+  if (!text) return null;
+  const cleaned = text
+    .split(/\r?\n-{3,}\r?\n/)[0]
+    .replace(/\(\[source\](?:\[\d+\]|\([^)]*\))?\)/gi, "") // "([source][1])" notes
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/)[^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\[\d+\]/g, "$1")
+    .replace(/^\s*\[\d+\]:\s*\S+\s*$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return cleaned || null;
+}

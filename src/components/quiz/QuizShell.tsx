@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { QuestionFieldset, type FavoritesControl } from "@/components/quiz/QuestionFieldset";
 import { QuizProgress } from "@/components/quiz/QuizProgress";
@@ -20,7 +21,6 @@ import {
 } from "@/lib/quiz/engine";
 import {
   completeSession,
-  createSession,
   forgetScreen,
   MAX_FAVORITES,
   loadOrCreateSession,
@@ -39,8 +39,7 @@ import { getBrowserSupabase } from "@/lib/supabase/browser";
 type Phase =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready" }
-  | { kind: "finished" };
+  | { kind: "ready" };
 
 const HEADING_ID = "quiz-step-heading";
 
@@ -53,6 +52,7 @@ export function QuizShell({ questions }: { questions: Question[] }) {
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const shouldFocus = useRef(false);
+  const router = useRouter();
 
   const screens = useMemo(() => buildScreens(questions, answers), [questions, answers]);
   const screenIds = useMemo(() => allScreenIds(questions), [questions]);
@@ -145,10 +145,9 @@ export function QuizShell({ questions }: { questions: Question[] }) {
       await flush();
       await completeSession(getBrowserSupabase(), sessionId, progress);
       forgetScreen(sessionId);
-      setPhase({ kind: "finished" });
+      router.push(`/results?session=${sessionId}`);
     } catch (error) {
       setPhase({ kind: "error", message: (error as Error).message });
-    } finally {
       setBusy(false);
     }
   }
@@ -163,23 +162,6 @@ export function QuizShell({ questions }: { questions: Question[] }) {
       setSessionId(fresh.id);
       setAnswers({});
       setFavorites([]);
-      goTo(0);
-    } catch (error) {
-      setPhase({ kind: "error", message: (error as Error).message });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleNewQuiz() {
-    setBusy(true);
-    try {
-      const fresh = await createSession(getBrowserSupabase());
-      markSaved({ answers: {}, favoriteKeys: [] });
-      setSessionId(fresh.id);
-      setAnswers({});
-      setFavorites([]);
-      setPhase({ kind: "ready" });
       goTo(0);
     } catch (error) {
       setPhase({ kind: "error", message: (error as Error).message });
@@ -205,28 +187,6 @@ export function QuizShell({ questions }: { questions: Question[] }) {
         <p className="mt-4 text-ink-soft">{phase.message}</p>
         <div className="mt-6 flex flex-wrap gap-4">
           <Button onClick={start}>Try again</Button>
-          <ButtonLink href="/" variant="quiet">
-            Back to home
-          </ButtonLink>
-        </div>
-      </div>
-    );
-  }
-
-  if (phase.kind === "finished") {
-    return (
-      <div className="max-w-xl">
-        <h1 id={HEADING_ID} tabIndex={-1} className="text-4xl outline-none sm:text-5xl">
-          Your answers are saved
-        </h1>
-        <p className="mt-4 text-lg text-ink-soft">
-          Matching real books to your answers is the next part of NextChapter being built.
-          Your answers will be ready for it.
-        </p>
-        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-          <Button onClick={handleNewQuiz} disabled={busy}>
-            Take the quiz again
-          </Button>
           <ButtonLink href="/" variant="quiet">
             Back to home
           </ButtonLink>

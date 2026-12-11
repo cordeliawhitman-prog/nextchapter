@@ -1,10 +1,15 @@
 import "server-only";
 import {
   buildSearchQuery,
+  CANDIDATE_FIELDS,
+  cleanDescription,
   OpenLibraryDataError,
+  parseCandidateResponse,
+  parseDescription,
   parseSearchResponse,
   SEARCH_FIELDS,
   type BookSummary,
+  type Candidate,
 } from "@/lib/openlibrary/parse";
 import { AbortedError, createThrottle } from "@/lib/openlibrary/throttle";
 import { TtlCache } from "@/lib/openlibrary/ttl-cache";
@@ -23,6 +28,8 @@ const schedule = createThrottle(400);
 const searchCache = new TtlCache<BookSummary[]>(60 * 60 * 1000, 300);
 // Books recently returned by a search, so choosing one doesn't need a new request.
 const recentBooks = new TtlCache<BookSummary>(60 * 60 * 1000, 2000);
+const candidateCache = new TtlCache<Candidate[]>(6 * 60 * 60 * 1000, 200);
+const descriptionCache = new TtlCache<string | null>(24 * 60 * 60 * 1000, 2000);
 
 export type OpenLibraryErrorKind = "timeout" | "unavailable" | "bad_response" | "cancelled";
 
@@ -118,4 +125,50 @@ export async function getBookByKey(key: string, signal?: AbortSignal): Promise<B
   const book = books.find((b) => b.key === key) ?? null;
   if (book) remember([book]);
   return book;
+}
+
+function asOpenLibraryError(error: unknown): never {
+  if (error instanceof OpenLibraryDataError) throw new OpenLibraryError("bad_response", error.message);
+  throw error;
+}
+
+/**
+ * Runs a recommendation candidate search (a query built by the
+ * recommendation engine, e.g. `subject_key:fantasy language:eng`), sorted by
+ * how many Open Library readers have logged each book. Cached for 6 hours.
+ */
+export async function searchCandidates(query: string, limit = 30): Promise<Candidate[]> {
+  const cacheKey = `${limit}:${query}`;
+  const cached = candidateCache.get(cacheKey);
+  if (cached) return cached;
+  const raw = await getJson("/search.json", {
+    q: query,
+    fields: CANDIDATE_FIELDS,
+    sort: "readinglog",
+    limit: String(limit),
+  });
+  let candidates: Candidate[] = [];
+  try {
+    candidates = parseCandidateResponse(raw, limit);
+  } catch (error) {
+    asOpenLibraryError(error);
+  }
+  candidateCache.set(cacheKey, candidates);
+  return candidates;
+}
+
+/**
+ * The work's description from Open Library, cleaned for display, or null
+ * when Open Library has none. Cached for a day.
+ */
+export async function getWorkDescription(key: string): Promise<string | null> {
+  const cached = descriptionCache.get(key);
+  if (cached !== undefined) return cached;
+  const raw = await getJson(`${key}.json`, {});
+  const description =
+    raw && typeof raw === "object" && "description" in raw
+      ? cleanDescription(parseDescription(raw.description))
+      : null;
+  descriptionCache.set(key, description);
+  return description;
 }

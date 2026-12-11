@@ -7,9 +7,8 @@ import { getAdminSupabase } from "@/lib/supabase/admin";
  * server can write there (it uses the secret key), so every row is a book the
  * server itself fetched from Open Library, never data sent by a browser.
  */
-export async function cacheBooks(books: BookSummary[]): Promise<void> {
-  if (books.length === 0) return;
-  const rows = books.map((book) => ({
+function toRow(book: BookSummary) {
+  return {
     key: book.key,
     title: book.title,
     authors: book.authors,
@@ -19,8 +18,22 @@ export async function cacheBooks(books: BookSummary[]): Promise<void> {
     subjects: book.subjects,
     page_count: book.pageCount,
     fetched_at: new Date().toISOString(),
-  }));
-  // Upsert leaves `description` untouched, so a description fetched later is kept.
-  const { error } = await getAdminSupabase().from("books").upsert(rows, { onConflict: "key" });
+  };
+}
+
+export async function cacheBooks(books: BookSummary[]): Promise<void> {
+  if (books.length === 0) return;
+  // Leaves `description` untouched, so a description fetched earlier is kept.
+  const { error } = await getAdminSupabase().from("books").upsert(books.map(toRow), { onConflict: "key" });
   if (error) throw new Error(`Couldn't save the book: ${error.message}`);
+}
+
+/** Like cacheBooks, but also stores each book's Open Library description (or null). */
+export async function cacheBooksWithDescriptions(
+  entries: { book: BookSummary; description: string | null }[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  const rows = entries.map(({ book, description }) => ({ ...toRow(book), description }));
+  const { error } = await getAdminSupabase().from("books").upsert(rows, { onConflict: "key" });
+  if (error) throw new Error(`Couldn't save the recommended books: ${error.message}`);
 }

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm run test",
-    "verify:db": "node scripts/verify-db.mts"
+    "verify:db": "node scripts/verify-db.mts",
+    "verify:recs": "vitest run --config vitest.live.config.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

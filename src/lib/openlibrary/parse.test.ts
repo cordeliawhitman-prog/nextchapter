@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import fixture from "@/lib/openlibrary/__fixtures__/search-pride.json";
 import {
   buildSearchQuery,
+  cleanDescription,
+  isMostlyLatin,
+  parseCandidateResponse,
   coverUrl,
   isWorkKey,
   normalizeText,
@@ -136,5 +139,40 @@ describe("buildSearchQuery", () => {
 
   it("doesn't add a wildcard to a single letter", () => {
     expect(buildSearchQuery("plan b")).toBe("plan b");
+  });
+});
+
+describe("candidates", () => {
+  it("shows the English edition's title when the work title isn't in the Latin alphabet", () => {
+    const raw = {
+      docs: [
+        {
+          key: "/works/OL20123W",
+          title: "コーヒーが冷めないうちに",
+          author_name: ["Toshikazu Kawaguchi"],
+          editions: { docs: [{ title: "Before the Coffee Gets Cold", language: ["eng"] }] },
+        },
+        {
+          key: "/works/OL20124W",
+          title: "Legends & Lattes",
+          author_name: ["Travis Baldree"],
+          editions: { docs: [{ title: "Legends & Lattes: A Novel of High Fantasy", language: ["eng"] }] },
+        },
+      ],
+    };
+    const [coffee, lattes] = parseCandidateResponse(raw, 10);
+    expect(coffee.book.title).toBe("Before the Coffee Gets Cold");
+    expect(lattes.book.title).toBe("Legends & Lattes"); // Latin titles are left as they are
+  });
+
+  it("detects mostly non-Latin text", () => {
+    expect(isMostlyLatin("A cozy café story")).toBe(true);
+    expect(isMostlyLatin("とある街の、とある喫茶店の")).toBe(false);
+    expect(isMostlyLatin("12345")).toBe(false);
+  });
+
+  it("cleans description source notes and links", () => {
+    expect(cleanDescription("A story.\n\n([source][1])\n----------\n[1]: https://example.com")).toBe("A story.");
+    expect(cleanDescription("See [the author](https://example.com) site.")).toBe("See the author site.");
   });
 });

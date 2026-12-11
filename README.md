@@ -4,7 +4,7 @@
 
 NextChapter is a personalized book discovery app built for the MIS325 final project. A short, adaptive quiz learns what you're in the mood for, then recommends 3–5 real books, each verified in the [Open Library](https://openlibrary.org) catalog, with a note explaining why it fits you.
 
-> Status: Phases 0–4 complete (setup, design, database, adaptive quiz, favorite-book search). Phase 5 (recommendations, MVP) next. See [PLAN.md](PLAN.md) for the full plan and progress.
+> Status: Phases 0–5 complete: the MVP works end to end (adaptive quiz, favorite-book search, rule-based recommendations with a results page). Phase 6 (saved books and refinement) next. See [PLAN.md](PLAN.md) for the full plan and progress.
 
 ## Tech stack (all free)
 
@@ -38,6 +38,7 @@ Open http://localhost:3000. In Claude Code, the app can also be started from the
 | `npm run build` | Production build (catches build errors) |
 | `npm run test` | Unit tests only |
 | `npm run verify:db` | Checks the live Supabase database: seed data, anonymous sign-in and row-level security |
+| `npm run verify:recs` | Runs 10 test quiz profiles against live Open Library and checks each gets 3–5 verified, unique books (takes about a minute) |
 
 ## Security notes
 
