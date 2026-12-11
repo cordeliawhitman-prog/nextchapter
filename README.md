@@ -4,7 +4,7 @@
 
 NextChapter is a personalized book discovery app built for the MIS325 final project. A short, adaptive quiz learns what you're in the mood for, then recommends 3–5 real books, each verified in the [Open Library](https://openlibrary.org) catalog, with a note explaining why it fits you.
 
-> Status: Phase 0 (project setup) complete. See [PLAN.md](PLAN.md) for the full plan and progress.
+> Status: Phases 0–2 complete (setup, design, database). Phase 3 (quiz) next. See [PLAN.md](PLAN.md) for the full plan and progress.
 
 ## Tech stack (all free)
 
@@ -21,9 +21,11 @@ Requirements: Node.js 20.9+ (developed on Node 26) and npm.
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in values once Supabase/Ollama are set up
+cp .env.example .env.local   # then fill in your Supabase values
 npm run dev
 ```
+
+First time? Set up the free Supabase project with [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md), then run `npm run verify:db`.
 
 Open http://localhost:3000. In Claude Code, the app can also be started from the preview using `.claude/launch.json`.
 
@@ -35,6 +37,7 @@ Open http://localhost:3000. In Claude Code, the app can also be started from the
 | `npm run check` | Lint + type check + unit tests |
 | `npm run build` | Production build (catches build errors) |
 | `npm run test` | Unit tests only |
+| `npm run verify:db` | Checks the live Supabase database: seed data, anonymous sign-in and row-level security |
 
 ## Security notes
 

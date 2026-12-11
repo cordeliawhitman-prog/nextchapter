@@ -8,8 +8,8 @@
 |---|---|---|
 | 0 | Project setup | ✅ Complete (2026-12-08) |
 | 1 | Design foundation + homepage | ✅ Complete (2026-12-08, design approved) |
-| 2 | Supabase database + anonymous sessions | ⏳ Awaiting approval to start |
-| 3 | Adaptive quiz (rule-based) | Not started |
+| 2 | Supabase database + anonymous sessions | ✅ Complete (2026-12-10, 24/24 live security checks) |
+| 3 | Adaptive quiz (rule-based) | ⏳ Awaiting approval to start |
 | 4 | Favorite books (Open Library search) | Not started |
 | 5 | Rule-based recommendations + results page (**MVP complete**) | Not started |
 | 6 | Saved books + refinement | Not started |
@@ -183,5 +183,7 @@ One question per screen, progress indicator, Back/Next, editable answers, Start 
 - 2026-12-08: Open Library app identifier "NextChapter MIS325 Student Project"; no email without asking.
 - 2026-12-08: Private GitHub repo `nextchapter`; made public for final submission only after a credentials review and the student's approval.
 - 2026-12-08: Demo runs locally on the student's current laptop. No Vercel or public hosting.
+- 2026-12-10 (Phase 2): The Supabase project was created with automatic API grants and automatic RLS turned off, so `002_security.sql` now also grants schema usage and table access to `service_role` (it bypasses RLS but still needs grants). Live checks: `npm run verify:db` 24/24 pass; in the browser, questions load from the database and a fresh visit creates exactly one anonymous user that persists across reloads. Fixed a bug where React's development double-run created two anonymous users on first visit (sign-in is now de-duplicated).
+- 2026-12-08 (Phase 2): Schema refinements: `questions.screen` lets two questions share one screen (reading time + length); `options[].exclusive` for "Nothing in particular"; `is_required` for the optional favorites question. Security uses explicit table grants plus RLS; users may update only the `feedback` column of recommendations; the books cache is writable only with the server secret key. Session refresh runs in `src/proxy.ts` (Next 16's renamed middleware) using `getClaims()`. Anonymous sign-in happens in the browser when the quiz starts, not on every page view, to avoid creating users for casual visits. SQL is applied by the student in the Supabase SQL Editor; `npm run verify:db` checks the live database with two temporary anonymous users.
 - 2026-12-08 (Phase 1): Typography is Libre Caslon Display (headings) + Libre Franklin (body), self-hosted via `next/font`. The signature element is a drawn bookshelf in the hero (spines carry no titles, so no invented books) with a one-time rise animation that respects reduced motion. Gold is decorative only (fails contrast as text). Placeholder `/quiz` and `/saved` pages plus a styled 404 keep navigation working until later phases.
 - 2026-12-08 (Phase 0): Next.js 16.5.1, React 19.3, Tailwind 4.3, ESLint 10, Vitest 5. `@types/node` raised to ^26 to match Node 26 and resolve a Vitest peer-dependency conflict.
