@@ -2,76 +2,70 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Container } from "@/components/layout/Container";
-import { PageIntro } from "@/components/layout/PageIntro";
-import { SessionStatus } from "@/components/quiz/SessionStatus";
+import { QuizShell } from "@/components/quiz/QuizShell";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { getActiveQuestions } from "@/lib/quiz/questions";
+import type { Question } from "@/lib/quiz/types";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
-export const metadata: Metadata = { title: "Quiz" };
+export const metadata: Metadata = { title: "Find your next book" };
 
-// Temporary Phase 2 page: proves questions load from Supabase and that an
-// anonymous session starts. The real quiz replaces it in Phase 3.
 export default function QuizPage() {
   return (
-    <>
-      <PageIntro
-        title="The quiz is on its way"
-        actions={
-          <ButtonLink href="/" variant="secondary">
-            Back to home
-          </ButtonLink>
-        }
-      >
-        <p>
-          This is where you&apos;ll answer a few quick questions about what you
-          want to read next. Here&apos;s a preview of the questions.
-        </p>
-      </PageIntro>
-      <Container className="mt-12">
-        <div className="max-w-2xl space-y-8 text-ink-soft">
-          <Suspense fallback={<p role="status">Loading questions…</p>}>
-            <QuestionPreview />
-          </Suspense>
-          <SessionStatus />
-        </div>
+    <section className="pt-10 sm:pt-16">
+      <Container>
+        <Suspense fallback={<QuizLoading />}>
+          <QuizLoader />
+        </Suspense>
       </Container>
-    </>
+    </section>
   );
 }
 
-async function QuestionPreview() {
-  await connection(); // always read fresh from the database, at request time
+function QuizLoading() {
+  return (
+    <div role="status" className="space-y-4">
+      <div className="h-3 w-40 animate-pulse bg-ink/10 motion-reduce:animate-none" />
+      <div className="h-12 w-full max-w-lg animate-pulse bg-ink/10 motion-reduce:animate-none" />
+      <p className="text-ink-soft">Getting your quiz ready…</p>
+    </div>
+  );
+}
+
+async function QuizLoader() {
+  await connection(); // read questions fresh from the database at request time
 
   if (!isSupabaseConfigured()) {
     return (
-      <p role="alert" className="text-burgundy">
-        The database isn&apos;t connected yet. Add the Supabase settings to
-        .env.local and restart the dev server.
-      </p>
+      <LoadProblem message="The database isn't connected yet. Add the Supabase settings to .env.local (see docs/SUPABASE_SETUP.md) and restart the dev server." />
     );
   }
 
-  const result = await getActiveQuestions().then(
-    (questions) => ({ ok: true as const, questions }),
+  const result: { questions: Question[] } | { message: string } = await getActiveQuestions().then(
+    (questions) => ({ questions }),
     (error: unknown) => ({
-      ok: false as const,
-      message: error instanceof Error ? error.message : "Could not load the questions.",
+      message: error instanceof Error ? error.message : "Couldn't load the quiz questions.",
     }),
   );
 
-  if (!result.ok) {
-    return (
-      <p role="alert" className="text-burgundy">
-        {result.message}
-      </p>
-    );
+  if ("message" in result) return <LoadProblem message={result.message} />;
+  if (result.questions.length === 0) {
+    return <LoadProblem message="No quiz questions were found. Run supabase/seed.sql in the Supabase SQL Editor." />;
   }
+  return <QuizShell questions={result.questions} />;
+}
+
+function LoadProblem({ message }: { message: string }) {
   return (
-    <ol className="list-decimal space-y-2 pl-6" data-testid="question-preview">
-      {result.questions.map((q) => (
-        <li key={q.id}>{q.prompt}</li>
-      ))}
-    </ol>
+    <div role="alert" className="max-w-xl">
+      <h1 className="text-4xl sm:text-5xl">The quiz couldn&apos;t load</h1>
+      <p className="mt-4 text-ink-soft">{message}</p>
+      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-4">
+        <ButtonLink href="/quiz">Try again</ButtonLink>
+        <ButtonLink href="/" variant="quiet">
+          Back to home
+        </ButtonLink>
+      </div>
+    </div>
   );
 }

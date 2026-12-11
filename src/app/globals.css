@@ -78,8 +78,25 @@
   animation-delay: calc(var(--i, 0) * 70ms + 150ms);
 }
 
+/* Quiz: each new step fades in, showing the reader that the screen changed. */
+@keyframes step-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.quiz-step {
+  animation: step-in 220ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .spine {
+  .spine,
+  .quiz-step {
     animation: none;
   }
 }
