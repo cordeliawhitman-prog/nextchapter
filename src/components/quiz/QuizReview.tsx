@@ -1,14 +1,16 @@
+import type { BookSummary } from "@/lib/openlibrary/parse";
 import { answerLabels, type Answers, type Screen } from "@/lib/quiz/engine";
 
 type QuizReviewProps = {
   screens: Screen[];
   answers: Answers;
+  favorites: BookSummary[];
   onEdit: (screenIndex: number) => void;
   headingId: string;
 };
 
 /** Summary of every answer, each with a way back to change it. */
-export function QuizReview({ screens, answers, onEdit, headingId }: QuizReviewProps) {
+export function QuizReview({ screens, answers, favorites, onEdit, headingId }: QuizReviewProps) {
   return (
     <section aria-labelledby={headingId}>
       <h1 id={headingId} tabIndex={-1} className="text-4xl text-ink outline-none sm:text-5xl">
@@ -22,7 +24,9 @@ export function QuizReview({ screens, answers, onEdit, headingId }: QuizReviewPr
             const labels = answerLabels(question, answers);
             const shown =
               question.type === "books"
-                ? "None added"
+                ? favorites.length > 0
+                  ? favorites.map((book) => book.title).join("; ")
+                  : "None added"
                 : labels.length > 0
                   ? labels.join(", ")
                   : "Not answered";

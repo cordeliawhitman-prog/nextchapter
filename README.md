@@ -4,7 +4,7 @@
 
 NextChapter is a personalized book discovery app built for the MIS325 final project. A short, adaptive quiz learns what you're in the mood for, then recommends 3–5 real books, each verified in the [Open Library](https://openlibrary.org) catalog, with a note explaining why it fits you.
 
-> Status: Phases 0–3 complete (setup, design, database, adaptive quiz). Phase 4 (favorite-book search) next. See [PLAN.md](PLAN.md) for the full plan and progress.
+> Status: Phases 0–4 complete (setup, design, database, adaptive quiz, favorite-book search). Phase 5 (recommendations, MVP) next. See [PLAN.md](PLAN.md) for the full plan and progress.
 
 ## Tech stack (all free)
 

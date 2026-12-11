@@ -1,6 +1,15 @@
+import { FavoriteBooksPicker } from "@/components/books/FavoriteBooksPicker";
 import { ChoiceOption } from "@/components/quiz/ChoiceOption";
 import { toggleChoice, type AnswerValue } from "@/lib/quiz/engine";
+import type { BookSummary } from "@/lib/openlibrary/parse";
 import type { Question } from "@/lib/quiz/types";
+
+/** State and handlers for the favorite-books question. */
+export type FavoritesControl = {
+  books: BookSummary[];
+  onAdd: (book: BookSummary) => void;
+  onRemove: (key: string) => void;
+};
 
 type QuestionFieldsetProps = {
   question: Question;
@@ -10,6 +19,7 @@ type QuestionFieldsetProps = {
   primary: boolean;
   headingId?: string;
   showError: boolean;
+  favorites?: FavoritesControl;
 };
 
 export function QuestionFieldset({
@@ -19,6 +29,7 @@ export function QuestionFieldset({
   primary,
   headingId,
   showError,
+  favorites,
 }: QuestionFieldsetProps) {
   const errorId = `${question.id}-error`;
   const helperId = `${question.id}-helper`;
@@ -48,10 +59,14 @@ export function QuestionFieldset({
       )}
 
       {question.type === "books" ? (
-        <div className="mt-6 border border-dashed border-ink/30 px-5 py-6 text-ink-soft">
-          Book search is the next feature being built. For now, select{" "}
-          <span className="text-ink">Review my answers</span> to continue.
-        </div>
+        favorites && (
+          <FavoriteBooksPicker
+            favorites={favorites.books}
+            max={question.maxChoices ?? 3}
+            onAdd={favorites.onAdd}
+            onRemove={favorites.onRemove}
+          />
+        )
       ) : (
         <div
           className={`mt-6 grid gap-2.5 ${question.options.length > 5 ? "sm:grid-cols-2" : ""}`}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { QuestionFieldset } from "@/components/quiz/QuestionFieldset";
+import { QuestionFieldset, type FavoritesControl } from "@/components/quiz/QuestionFieldset";
 import { QuizProgress } from "@/components/quiz/QuizProgress";
 import { QuizReview } from "@/components/quiz/QuizReview";
 import { RestartControl } from "@/components/quiz/RestartControl";
@@ -22,12 +22,16 @@ import {
   completeSession,
   createSession,
   forgetScreen,
+  MAX_FAVORITES,
   loadOrCreateSession,
   recallScreen,
   rememberScreen,
   restartSession,
-  saveAnswers,
+  saveProgress,
+  type QuizProgress as Progress,
 } from "@/lib/quiz/session";
+import { loadBooksByKeys } from "@/lib/books/read";
+import type { BookSummary } from "@/lib/openlibrary/parse";
 import type { Question } from "@/lib/quiz/types";
 import { ensureAnonymousSession } from "@/lib/session/anonymous";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
@@ -44,6 +48,7 @@ export function QuizShell({ questions }: { questions: Question[] }) {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
+  const [favorites, setFavorites] = useState<BookSummary[]>([]);
   const [index, setIndex] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -56,12 +61,17 @@ export function QuizShell({ questions }: { questions: Question[] }) {
   // Position among all screens (including branches not chosen yet), for a stable total.
   const position = onReview ? screenIds.length + 1 : screenIds.indexOf(screen?.id ?? "") + 1;
 
+  // Everything that gets saved: the answers plus the favorite books' keys.
+  const progress = useMemo<Progress>(
+    () => ({ answers, favoriteKeys: favorites.map((book) => book.key) }),
+    [answers, favorites],
+  );
   const persist = useCallback(
-    (value: Answers) =>
-      sessionId ? saveAnswers(getBrowserSupabase(), sessionId, value) : Promise.resolve(),
+    (value: Progress) =>
+      sessionId ? saveProgress(getBrowserSupabase(), sessionId, value) : Promise.resolve(),
     [sessionId],
   );
-  const autosave = useAutosave(answers, persist, { enabled: phase.kind === "ready" && !!sessionId });
+  const autosave = useAutosave(progress, persist, { enabled: phase.kind === "ready" && !!sessionId });
   const { markSaved, flush } = autosave;
 
   // Start or resume the quiz once the page loads.
@@ -70,12 +80,14 @@ export function QuizShell({ questions }: { questions: Question[] }) {
     const supabase = getBrowserSupabase();
     ensureAnonymousSession(supabase)
       .then((userId) => loadOrCreateSession(supabase, userId))
-      .then((session) => {
+      .then(async (session) => ({ session, books: await loadBooksByKeys(supabase, session.favoriteKeys) }))
+      .then(({ session, books }) => {
         const loaded = pruneAnswers(questions, session.answers);
-        // Mark what's stored as saved; if pruning changed anything, autosave writes the cleaned version.
-        markSaved(session.answers);
+        // Mark what's stored as saved; if cleaning changed anything, autosave writes the cleaned version.
+        markSaved({ answers: session.answers, favoriteKeys: session.favoriteKeys });
         setSessionId(session.id);
         setAnswers(loaded);
+        setFavorites(books);
         setIndex(resumeIndex(buildScreens(questions, loaded), loaded, recallScreen(session.id)));
         setPhase({ kind: "ready" });
       })
@@ -108,6 +120,15 @@ export function QuizShell({ questions }: { questions: Question[] }) {
     setAnswers((current) => pruneAnswers(questions, { ...current, [questionId]: value }));
   }
 
+  const favoritesControl: FavoritesControl = {
+    books: favorites,
+    onAdd: (book) =>
+      setFavorites((current) =>
+        current.some((b) => b.key === book.key) ? current : [...current, book].slice(0, MAX_FAVORITES),
+      ),
+    onRemove: (key) => setFavorites((current) => current.filter((b) => b.key !== key)),
+  };
+
   function handleNext(event: FormEvent) {
     event.preventDefault();
     if (screen && !isScreenComplete(screen, answers)) {
@@ -122,7 +143,7 @@ export function QuizShell({ questions }: { questions: Question[] }) {
     setBusy(true);
     try {
       await flush();
-      await completeSession(getBrowserSupabase(), sessionId, answers);
+      await completeSession(getBrowserSupabase(), sessionId, progress);
       forgetScreen(sessionId);
       setPhase({ kind: "finished" });
     } catch (error) {
@@ -138,9 +159,10 @@ export function QuizShell({ questions }: { questions: Question[] }) {
     try {
       forgetScreen(sessionId);
       const fresh = await restartSession(getBrowserSupabase(), sessionId);
-      markSaved({});
+      markSaved({ answers: {}, favoriteKeys: [] });
       setSessionId(fresh.id);
       setAnswers({});
+      setFavorites([]);
       goTo(0);
     } catch (error) {
       setPhase({ kind: "error", message: (error as Error).message });
@@ -153,9 +175,10 @@ export function QuizShell({ questions }: { questions: Question[] }) {
     setBusy(true);
     try {
       const fresh = await createSession(getBrowserSupabase());
-      markSaved({});
+      markSaved({ answers: {}, favoriteKeys: [] });
       setSessionId(fresh.id);
       setAnswers({});
+      setFavorites([]);
       setPhase({ kind: "ready" });
       goTo(0);
     } catch (error) {
@@ -226,7 +249,13 @@ export function QuizShell({ questions }: { questions: Question[] }) {
       <div key={onReview ? "review" : screen?.id} className="quiz-step mt-10">
         {onReview ? (
           <>
-            <QuizReview screens={screens} answers={answers} onEdit={goTo} headingId={HEADING_ID} />
+            <QuizReview
+              screens={screens}
+              answers={answers}
+              favorites={favorites}
+              onEdit={goTo}
+              headingId={HEADING_ID}
+            />
             <div className="mt-10 flex flex-wrap items-center gap-4">
               <Button onClick={() => goTo(index - 1)} variant="secondary">
                 Back
@@ -248,6 +277,7 @@ export function QuizShell({ questions }: { questions: Question[] }) {
                   primary={qIndex === 0}
                   headingId={qIndex === 0 ? HEADING_ID : undefined}
                   showError={showErrors && !isAnswered(question, answers)}
+                  favorites={question.type === "books" ? favoritesControl : undefined}
                 />
               ))}
               <div className="mt-10 flex flex-wrap items-center gap-4">

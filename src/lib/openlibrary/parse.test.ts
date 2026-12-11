@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import fixture from "@/lib/openlibrary/__fixtures__/search-pride.json";
+import {
+  buildSearchQuery,
+  coverUrl,
+  isWorkKey,
+  normalizeText,
+  OpenLibraryDataError,
+  parseDescription,
+  parseSearchDoc,
+  parseSearchResponse,
+} from "@/lib/openlibrary/parse";
+
+describe("parseSearchResponse (real saved response)", () => {
+  const books = parseSearchResponse(fixture, 20);
+
+  it("converts Open Library fields into book records", () => {
+    expect(books[0]).toEqual({
+      key: "/works/OL66554W",
+      title: "Pride and Prejudice",
+      authors: ["Jane Austen"],
+      authorKeys: expect.any(Array),
+      coverId: 14348537,
+      firstPublishYear: 1813,
+      pageCount: 351,
+      subjects: expect.any(Array),
+    });
+  });
+
+  it("drops a second work with the same title and author", () => {
+    const austen = books.filter(
+      (b) => b.title === "Pride and Prejudice" && b.authors[0] === "Jane Austen",
+    );
+    expect(austen.map((b) => b.key)).toEqual(["/works/OL66554W"]);
+  });
+
+  it("keeps Open Library's relevance order and different books", () => {
+    expect(books.map((b) => b.title)).toContain("Pride and Prejudice and Zombies");
+    expect(books.length).toBe(fixture.docs.length - 1);
+  });
+
+  it("respects the result limit", () => {
+    expect(parseSearchResponse(fixture, 3)).toHaveLength(3);
+  });
+});
+
+describe("parseSearchDoc", () => {
+  it("rejects results that aren't works or have no title", () => {
+    expect(parseSearchDoc({ key: "/books/OL1M", title: "An edition" })).toBeNull();
+    expect(parseSearchDoc({ key: "/works/OL1W", title: "   " })).toBeNull();
+    expect(parseSearchDoc({ title: "No key" })).toBeNull();
+    expect(parseSearchDoc("not an object")).toBeNull();
+  });
+
+  it("leaves missing data empty instead of guessing", () => {
+    expect(parseSearchDoc({ key: "/works/OL1W", title: "Bare" })).toEqual({
+      key: "/works/OL1W",
+      title: "Bare",
+      authors: [],
+      authorKeys: [],
+      coverId: null,
+      firstPublishYear: null,
+      pageCount: null,
+      subjects: [],
+    });
+  });
+
+  it("ignores malformed optional fields but keeps the rest", () => {
+    const book = parseSearchDoc({
+      key: "/works/OL2W",
+      title: "Odd data",
+      author_name: ["Real Author", 42, ""],
+      cover_i: -1,
+      first_publish_year: 99999,
+      number_of_pages_median: "300",
+      subject: "Fantasy",
+    });
+    expect(book).toMatchObject({
+      authors: ["Real Author"],
+      coverId: null,
+      firstPublishYear: null,
+      pageCount: null,
+      subjects: [],
+    });
+  });
+
+  it("removes duplicate subjects regardless of case and caps the list", () => {
+    const subject = ["Fantasy", "fantasy", ...Array.from({ length: 40 }, (_, i) => `S${i}`)];
+    const book = parseSearchDoc({ key: "/works/OL3W", title: "T", subject });
+    expect(book?.subjects[0]).toBe("Fantasy");
+    expect(book?.subjects.filter((s) => s.toLowerCase() === "fantasy")).toHaveLength(1);
+    expect(book?.subjects).toHaveLength(25);
+  });
+});
+
+describe("helpers", () => {
+  it("rejects responses without a docs list", () => {
+    expect(() => parseSearchResponse({ error: "nope" }, 8)).toThrow(OpenLibraryDataError);
+  });
+
+  it("reads descriptions in both Open Library formats", () => {
+    expect(parseDescription("A story.")).toBe("A story.");
+    expect(parseDescription({ type: "/type/text", value: " A story. " })).toBe("A story.");
+    expect(parseDescription({})).toBeNull();
+    expect(parseDescription("   ")).toBeNull();
+    expect(parseDescription(undefined)).toBeNull();
+  });
+
+  it("normalizes text for comparison", () => {
+    expect(normalizeText("  Pride & Préjudice! ")).toBe("pride prejudice");
+  });
+
+  it("validates work keys and builds cover URLs", () => {
+    expect(isWorkKey("/works/OL66554W")).toBe(true);
+    expect(isWorkKey("/works/OL66554W/extra")).toBe(false);
+    expect(isWorkKey("OL66554W")).toBe(false);
+    expect(coverUrl(14348537, "S")).toBe("https://covers.openlibrary.org/b/id/14348537-S.jpg?default=false");
+  });
+});
+
+describe("buildSearchQuery", () => {
+  it("adds a wildcard to the last word so partial words match", () => {
+    expect(buildSearchQuery("Toni  Morr")).toBe("toni morr*");
+    expect(buildSearchQuery("the hobbit")).toBe("the hobbit*");
+  });
+
+  it("removes search syntax characters", () => {
+    expect(buildSearchQuery('title:"dune" OR (key:/works/OL1W)')).toBe("title dune or key works ol1w*");
+    expect(buildSearchQuery("***")).toBe("");
+  });
+
+  it("keeps accented letters and apostrophes", () => {
+    expect(buildSearchQuery("García Márquez")).toBe("garcía márquez*");
+    expect(buildSearchQuery("ender's game")).toBe("ender's game*");
+  });
+
+  it("doesn't add a wildcard to a single letter", () => {
+    expect(buildSearchQuery("plan b")).toBe("plan b");
+  });
+});

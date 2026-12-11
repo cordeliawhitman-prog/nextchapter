@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isWorkKey } from "@/lib/openlibrary/parse";
 import type { Answers } from "@/lib/quiz/engine";
 
 /**
@@ -6,20 +7,44 @@ import type { Answers } from "@/lib/quiz/engine";
  * to the signed-in anonymous user's own rows, so no user_id filter is needed
  * for safety (the filter below just makes intent clear).
  */
-export type QuizSession = {
-  id: string;
+export type QuizProgress = {
   answers: Answers;
+  /** Open Library work keys of the reader's favorite books, in the order chosen. */
+  favoriteKeys: string[];
+};
+
+export type QuizSession = QuizProgress & {
+  id: string;
   status: "in_progress" | "completed";
 };
 
-const COLUMNS = "id, answers, status";
+export const MAX_FAVORITES = 3;
 
-function toSession(row: { id: string; answers: unknown; status: string }): QuizSession {
+const COLUMNS = "id, answers, favorite_book_keys, status";
+
+type SessionRow = { id: string; answers: unknown; favorite_book_keys: unknown; status: string };
+
+function toSession(row: SessionRow): QuizSession {
   const answers =
     row.answers && typeof row.answers === "object" && !Array.isArray(row.answers)
       ? (row.answers as Answers)
       : {};
-  return { id: row.id, answers, status: row.status === "completed" ? "completed" : "in_progress" };
+  return {
+    id: row.id,
+    answers,
+    favoriteKeys: cleanFavoriteKeys(row.favorite_book_keys),
+    status: row.status === "completed" ? "completed" : "in_progress",
+  };
+}
+
+/** Valid, unique work keys only, at most MAX_FAVORITES. */
+export function cleanFavoriteKeys(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(isWorkKey))].slice(0, MAX_FAVORITES);
+}
+
+function toRow(progress: QuizProgress) {
+  return { answers: progress.answers, favorite_book_keys: cleanFavoriteKeys(progress.favoriteKeys) };
 }
 
 // One in-flight load per user, so two simultaneous callers (for example React
@@ -56,13 +81,13 @@ export async function createSession(supabase: SupabaseClient): Promise<QuizSessi
   return toSession(created.data);
 }
 
-/** Saves the current answers (Update). */
-export async function saveAnswers(
+/** Saves the current answers and favorites (Update). */
+export async function saveProgress(
   supabase: SupabaseClient,
   sessionId: string,
-  answers: Answers,
+  progress: QuizProgress,
 ): Promise<void> {
-  const { error } = await supabase.from("quiz_sessions").update({ answers }).eq("id", sessionId);
+  const { error } = await supabase.from("quiz_sessions").update(toRow(progress)).eq("id", sessionId);
   if (error) throw new Error(`Couldn't save your answers: ${error.message}`);
 }
 
@@ -70,11 +95,11 @@ export async function saveAnswers(
 export async function completeSession(
   supabase: SupabaseClient,
   sessionId: string,
-  answers: Answers,
+  progress: QuizProgress,
 ): Promise<void> {
   const { error } = await supabase
     .from("quiz_sessions")
-    .update({ answers, status: "completed" })
+    .update({ ...toRow(progress), status: "completed" })
     .eq("id", sessionId);
   if (error) throw new Error(`Couldn't finish your quiz: ${error.message}`);
 }

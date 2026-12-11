@@ -1,0 +1,207 @@
+{
+  "numFound": 2383,
+  "docs": [
+    {
+      "author_key": [
+        "OL21594A"
+      ],
+      "author_name": [
+        "Jane Austen"
+      ],
+      "cover_i": 14348537,
+      "first_publish_year": 1813,
+      "key": "/works/OL66554W",
+      "number_of_pages_median": 351,
+      "title": "Pride and Prejudice",
+      "subject": [
+        "Fiction, Romance, Historical, Regency",
+        "British and Irish fiction (fictional works by one author)",
+        "Brothers and sisters",
+        "Courtship",
+        "Drama",
+        "English fiction"
+      ]
+    },
+    {
+      "author_key": [
+        "OL21594A"
+      ],
+      "author_name": [
+        "Jane Austen"
+      ],
+      "cover_i": 13148521,
+      "first_publish_year": 1813,
+      "key": "/works/OL15165350W",
+      "number_of_pages_median": 358,
+      "title": "Pride and Prejudice",
+      "subject": [
+        "British and irish fiction (fictional works by one author)",
+        "Brothers and sisters",
+        "Children's fiction",
+        "Courtship",
+        "Drama",
+        "English fiction"
+      ]
+    },
+    {
+      "author_key": [
+        "OL3125727A",
+        "OL7830906A"
+      ],
+      "author_name": [
+        "Seth Grahame-Smith",
+        "Katherine Kellgren"
+      ],
+      "cover_i": 6260257,
+      "first_publish_year": 2009,
+      "key": "/works/OL15093171W",
+      "number_of_pages_median": 320,
+      "title": "Pride and Prejudice and Zombies",
+      "subject": [
+        "Parodies, imitations",
+        "nyt:e-book_fiction=2011-07-16",
+        "Fitzwilliam Darcy (Fictitious character)",
+        "Darcy, Fitzwilliam (Fictitious character) $v Fiction",
+        "Social classes",
+        "Bennet, Elizabeth (Fictitious character) $v Fiction"
+      ]
+    },
+    {
+      "author_key": [
+        "OL1394857A"
+      ],
+      "author_name": [
+        "Fern Siegel"
+      ],
+      "cover_i": 14348568,
+      "first_publish_year": 1997,
+      "key": "/works/OL5738118W",
+      "number_of_pages_median": 237,
+      "title": "Pride and Prejudice [adaptation]",
+      "subject": [
+        "Courtship",
+        "Family life",
+        "Fiction",
+        "History",
+        "Interpersonal relations",
+        "Sisters"
+      ]
+    },
+    {
+      "author_key": [
+        "OL21594A"
+      ],
+      "author_name": [
+        "Jane Austen"
+      ],
+      "cover_i": 12728748,
+      "first_publish_year": 1949,
+      "key": "/works/OL66597W",
+      "number_of_pages_median": 632,
+      "title": "Novels (Pride and Prejudice / Sense and Sensibility)",
+      "subject": [
+        "British and irish fiction (fictional works by one author)",
+        "Brothers and sisters",
+        "Children's fiction",
+        "Courtship",
+        "Drama",
+        "English fiction"
+      ]
+    },
+    {
+      "author_key": [
+        "OL21594A"
+      ],
+      "author_name": [
+        "Jane Austen"
+      ],
+      "cover_i": 8094315,
+      "first_publish_year": 1984,
+      "key": "/works/OL17737918W",
+      "number_of_pages_median": 61,
+      "title": "Pride and Prejudice [adaptation]",
+      "subject": [
+        "Social life and customs",
+        "Pride and prejudice (Austen, Jane)",
+        "Sisters",
+        "Young women",
+        "Courtship",
+        "Manners and customs"
+      ]
+    },
+    {
+      "author_key": [
+        "OL7527561A"
+      ],
+      "author_name": [
+        "Stacy King"
+      ],
+      "cover_i": 11061327,
+      "first_publish_year": 2014,
+      "key": "/works/OL21259954W",
+      "number_of_pages_median": 372,
+      "title": "Pride and Prejudice [adaptation]",
+      "subject": [
+        "Literature"
+      ]
+    },
+    {
+      "author_key": [
+        "OL1392897A"
+      ],
+      "author_name": [
+        "Curtis Sittenfeld"
+      ],
+      "cover_i": 7433943,
+      "first_publish_year": 2016,
+      "key": "/works/OL17356046W",
+      "number_of_pages_median": 528,
+      "title": "Eligible",
+      "subject": [
+        "Sisters",
+        "Families",
+        "Fiction",
+        "nyt:hardcover-fiction=2016-05-08",
+        "New York Times bestseller",
+        "New York Times reviewed"
+      ]
+    },
+    {
+      "author_key": [
+        "OL7512204A"
+      ],
+      "author_name": [
+        "Ibi Aanu Zoboi"
+      ],
+      "cover_i": 10312513,
+      "first_publish_year": 2018,
+      "key": "/works/OL19662884W",
+      "number_of_pages_median": 304,
+      "title": "Pride",
+      "subject": [
+        "Urban renewal",
+        "Gentrification",
+        "Neighborhoods",
+        "Racially mixed people",
+        "Juvenile fiction",
+        "Fiction"
+      ]
+    },
+    {
+      "author_key": [
+        "OL2993482A"
+      ],
+      "author_name": [
+        "Dario Marianelli"
+      ],
+      "cover_i": 766715,
+      "first_publish_year": 2006,
+      "key": "/works/OL8786477W",
+      "number_of_pages_median": 48,
+      "title": "Pride and Prejudice",
+      "subject": [
+        "Motion picture music"
+      ]
+    }
+  ]
+}
