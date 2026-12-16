@@ -322,7 +322,11 @@ export function ResultsList({
       )}
 
       <p className="border-t border-rule pt-6 text-sm text-ink-soft">
-        Picks come from matching your answers against Open Library&apos;s subject tags, page counts and reader shelves.
+        Our matching rules find and score books by comparing your answers with Open Library&apos;s subject tags, page
+        counts and reader shelves.{" "}
+        {visible.some((r) => r.source === "ai")
+          ? "For picks marked “Picked by our local AI”, a small AI model running on this computer chose from the rules’ shortlist and wrote the “Why it fits” note. If an AI note fails our fact checks, the rules’ explanation is shown instead. "
+          : "The local AI was off or didn’t answer in time, so the rules chose these books and wrote every note. "}
         Book details and descriptions are shown exactly as Open Library has them.
       </p>
     </div>

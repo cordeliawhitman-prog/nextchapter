@@ -2,7 +2,7 @@ import { z } from "zod";
 import { OPEN_LIBRARY_MESSAGES, type ApiError } from "@/lib/books/api";
 import { cacheBooksWithDescriptions } from "@/lib/books/cache";
 import { OpenLibraryError } from "@/lib/openlibrary/client";
-import { generateRuleBased } from "@/lib/recommend/generate";
+import { generateRecommendations } from "@/lib/recommend/generate";
 import { loadSessionContext } from "@/lib/recommend/session-context";
 import { readRecommendations, saveRecommendations } from "@/lib/recommend/store";
 import { MAX_SESSION_BOOKS, type RecommendationsResponse } from "@/lib/recommend/types";
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       } satisfies RecommendationsResponse);
     }
 
-    const picks = await generateRuleBased(profile);
+    const picks = await generateRecommendations(profile);
     if (picks.length === 0) {
       return fail(
         "We couldn't find books on Open Library that fit all of those answers. Try the quiz again with a few more interests, or fewer things to skip.",

@@ -1,12 +1,16 @@
 import "server-only";
+import { aiChoose, type ShortlistItem } from "@/lib/ai/rank";
+import type { AiTask } from "@/lib/ai/prompt";
 import { getWorkDescription, OpenLibraryError, searchCandidates } from "@/lib/openlibrary/client";
 import { isMostlyLatin, type BookSummary, type Candidate } from "@/lib/openlibrary/parse";
 import {
+  MAX_PICKS,
   MIN_PICKS,
   poolCandidates,
   rankCandidates,
   selectPicks,
   type Scored,
+  type SelectOptions,
   type Steer,
 } from "@/lib/recommend/engine";
 import { explain } from "@/lib/recommend/explain";
@@ -15,6 +19,8 @@ import { buildFallbackQueries, buildLikeQueries, buildQueries } from "@/lib/reco
 import { MORE_LIKE_THIS_COUNT, type Feedback, type Recommendation } from "@/lib/recommend/types";
 
 const CANDIDATES_PER_QUERY = 30;
+/** How many rule-approved books the local AI chooses from. */
+const SHORTLIST_SIZE = 8;
 
 /** One search, retried once if Open Library is slow or briefly unavailable. */
 async function searchWithRetry(query: string): Promise<Candidate[]> {
@@ -40,12 +46,14 @@ async function gather(queries: string[]): Promise<{ lists: Candidate[][]; failur
 }
 
 /**
- * Builds 3 to 5 rule-based recommendations from live Open Library data.
- * Steps: search → filter → score → choose → fetch descriptions → explain.
- * If too few books survive, the length rule is relaxed, then broader searches
- * are added. The skip list is never relaxed.
+ * Builds 3 to 5 recommendations from live Open Library data.
+ * Steps: search → filter → score (matching rules) → choose → fetch
+ * descriptions → explain. The local AI, when it's running, chooses and
+ * explains from the rules' shortlist; otherwise the rules do. If too few books
+ * survive, the length rule is relaxed, then broader searches are added. The
+ * skip list is never relaxed.
  */
-export async function generateRuleBased(profile: Profile, exclude: Set<string> = new Set()): Promise<Recommendation[]> {
+export async function generateRecommendations(profile: Profile, exclude: Set<string> = new Set()): Promise<Recommendation[]> {
   const main = await gather(buildQueries(profile));
   if (main.lists.length === 0) {
     throw main.failures[0] instanceof OpenLibraryError
@@ -54,38 +62,62 @@ export async function generateRuleBased(profile: Profile, exclude: Set<string> =
   }
 
   let pool = poolCandidates(main.lists);
-  let picks: Scored[] = selectPicks(profile, rankCandidates(profile, pool, { exclude }));
-  if (picks.length < MIN_PICKS) {
-    picks = selectPicks(profile, rankCandidates(profile, pool, { exclude, relaxLength: true }));
+  let ranked = rankCandidates(profile, pool, { exclude });
+  if (selectPicks(profile, ranked).length < MIN_PICKS) {
+    ranked = rankCandidates(profile, pool, { exclude, relaxLength: true });
   }
-  if (picks.length < MIN_PICKS) {
+  if (selectPicks(profile, ranked).length < MIN_PICKS) {
     const fallback = await gather(buildFallbackQueries(profile));
     pool = poolCandidates([...main.lists, ...fallback.lists]);
-    picks = selectPicks(profile, rankCandidates(profile, pool, { exclude, relaxLength: true }));
+    ranked = rankCandidates(profile, pool, { exclude, relaxLength: true });
   }
 
-  return finish(profile, picks, 1);
+  const count = selectPicks(profile, ranked, MAX_PICKS).length;
+  return finish(profile, ranked, { count, select: {}, task: { kind: "first", min: count, max: count } }, 1);
 }
 
-/** Fetches descriptions for the chosen books and writes their explanations. */
-async function finish(profile: Profile, picks: Scored[], round: number): Promise<Recommendation[]> {
+type FinishPlan = {
+  /** How many books the rules would pick; the AI is asked for the same number. */
+  count: number;
+  select: SelectOptions;
+  task: AiTask;
+};
+
+/** A description in another language is treated as missing (the page says so). */
+async function describe(picks: Scored[]): Promise<ShortlistItem[]> {
   const descriptions = await Promise.allSettled(picks.map((p) => getWorkDescription(p.candidate.book.key)));
   return picks.map((scored, index) => {
-    const description = descriptions[index];
-    return {
-      round,
-      rank: index + 1,
-      book: scored.candidate.book,
-      // A description in another language is treated as missing (the page says so).
-      description:
-        description.status === "fulfilled" && description.value && isMostlyLatin(description.value)
-          ? description.value
-          : null,
-      explanation: explain(profile, scored),
-      source: "rules",
-      feedback: null,
-    };
+    const result = descriptions[index];
+    const text = result.status === "fulfilled" ? result.value : null;
+    return { scored, description: text && isMostlyLatin(text) ? text : null };
   });
+}
+
+/**
+ * Chooses the final books and writes their explanations. The rules' top
+ * `count` books are always a subset of the shortlist, so if the AI is off or
+ * its answer can't be used, those are shown instead. An AI note that fails
+ * the checks is replaced by the rule-based explanation for that book.
+ */
+async function finish(profile: Profile, ranked: Scored[], plan: FinishPlan, round: number): Promise<Recommendation[]> {
+  if (plan.count === 0) return [];
+  const shortlist = await describe(selectPicks(profile, ranked, Math.max(SHORTLIST_SIZE, plan.count), plan.select));
+  const rulePicks = new Set(selectPicks(profile, ranked, plan.count, plan.select));
+
+  const ai = await aiChoose(profile, shortlist, plan.task);
+  const chosen = ai.used
+    ? ai.picks.map((p) => ({ ...p.item, note: p.note }))
+    : shortlist.filter((item) => rulePicks.has(item.scored)).map((item) => ({ ...item, note: null }));
+
+  return chosen.map((item, index) => ({
+    round,
+    rank: index + 1,
+    book: item.scored.candidate.book,
+    description: item.description,
+    explanation: item.note ?? explain(profile, item.scored),
+    source: ai.used ? "ai" : "rules",
+    feedback: null,
+  }));
 }
 
 export type RefineInput = {
@@ -130,23 +162,30 @@ export async function generateRefinement(profile: Profile, input: RefineInput): 
       : new OpenLibraryError("unavailable", "Couldn't reach Open Library.");
   }
 
-  const choose = (lists: Candidate[][], relaxLength: boolean) => {
-    let ranked = rankCandidates(profile, poolCandidates(lists), {
+  const select: SelectOptions = { taken, byInterest: false };
+  const rank = (lists: Candidate[][], relaxLength: boolean) => {
+    const ranked = rankCandidates(profile, poolCandidates(lists), {
       exclude,
       relaxLength,
       steer,
     });
     // "More like this" picks must actually resemble the book.
-    if (more)
-      ranked = ranked.filter((s) => s.reasons.some((r) => r.kind === "likeAuthor" || r.kind === "likeSubjects"));
-    return selectPicks(profile, ranked, count, { taken, byInterest: false });
+    return more
+      ? ranked.filter((s) => s.reasons.some((r) => r.kind === "likeAuthor" || r.kind === "likeSubjects"))
+      : ranked;
   };
+  const found = (ranked: Scored[]) => selectPicks(profile, ranked, count, select).length;
 
-  let picks = choose(main.lists, false);
-  if (picks.length < count) picks = choose(main.lists, true);
-  if (picks.length === 0 && !more) {
+  let ranked = rank(main.lists, false);
+  if (found(ranked) < count) ranked = rank(main.lists, true);
+  if (found(ranked) === 0 && !more) {
     const fallback = await gather(buildFallbackQueries(profile));
-    picks = choose([...main.lists, ...fallback.lists], true);
+    ranked = rank([...main.lists, ...fallback.lists], true);
   }
-  return finish(profile, picks, input.round);
+
+  const n = found(ranked);
+  const task: AiTask = more
+    ? { kind: "more", likeTitle: input.target.title, min: n, max: n }
+    : { kind: "replace", rejectedTitle: input.target.title, min: n, max: n };
+  return finish(profile, ranked, { count: n, select, task }, input.round);
 }

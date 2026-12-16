@@ -99,6 +99,11 @@ export function QuizShell({ questions }: { questions: Question[] }) {
     Promise.resolve().then(start);
   }, [start]);
 
+  // Ask the server to load the local AI model while the reader answers (no-op when the AI is off).
+  useEffect(() => {
+    fetch("/api/health/ai", { method: "POST" }).catch(() => undefined);
+  }, []);
+
   // Remember the current step and move keyboard focus to its heading.
   useEffect(() => {
     if (phase.kind !== "ready" || !sessionId) return;

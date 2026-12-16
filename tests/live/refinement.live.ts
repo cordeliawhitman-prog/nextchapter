@@ -3,13 +3,16 @@
  * verified books for the same quiz without repeating any book, and the quiz
  * answers (the profile) are left exactly as they were.
  */
+// These checks cover the matching rules on their own; tests/live/ai.live.ts covers the local AI.
+process.env.AI_ENABLED = "false";
+
 import { beforeAll, describe, expect, it } from "vitest";
 import { WORK_KEY_PATTERN } from "@/lib/openlibrary/parse";
 import { getActiveQuestions } from "@/lib/quiz/questions";
 import type { Answers } from "@/lib/quiz/engine";
 import type { Question } from "@/lib/quiz/types";
 import { findAnyTag, indexSubjects } from "@/lib/recommend/match";
-import { generateRefinement, generateRuleBased } from "@/lib/recommend/generate";
+import { generateRefinement, generateRecommendations } from "@/lib/recommend/generate";
 import { buildProfile } from "@/lib/recommend/profile";
 import { MORE_LIKE_THIS_COUNT, type Recommendation } from "@/lib/recommend/types";
 
@@ -38,7 +41,7 @@ describe("refinement (live Open Library)", () => {
     it(testProfile.name, async () => {
       const profile = buildProfile(questions, testProfile.answers, []);
       const before = JSON.stringify(profile);
-      const first = await generateRuleBased(profile);
+      const first = await generateRecommendations(profile);
       expect(first.length).toBeGreaterThanOrEqual(3);
       console.log(`\n${testProfile.name}`);
       show("first picks", first);

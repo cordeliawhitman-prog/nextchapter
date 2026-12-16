@@ -2,6 +2,9 @@
  * Phase 5 acceptance check: 10 reader profiles each get 3–5 verified,
  * unique Open Library books with working links, using rules only (no AI).
  */
+// These checks cover the matching rules on their own; tests/live/ai.live.ts covers the local AI.
+process.env.AI_ENABLED = "false";
+
 import { beforeAll, describe, expect, it } from "vitest";
 import { getBookByKey } from "@/lib/openlibrary/client";
 import { WORK_KEY_PATTERN, workUrl, type BookSummary } from "@/lib/openlibrary/parse";
@@ -9,7 +12,7 @@ import { getActiveQuestions } from "@/lib/quiz/questions";
 import type { Answers } from "@/lib/quiz/engine";
 import type { Question } from "@/lib/quiz/types";
 import { findAnyTag, indexSubjects } from "@/lib/recommend/match";
-import { generateRuleBased } from "@/lib/recommend/generate";
+import { generateRecommendations } from "@/lib/recommend/generate";
 import { buildProfile } from "@/lib/recommend/profile";
 import { OPEN_LIBRARY_APP_ID } from "@/lib/site";
 
@@ -46,7 +49,7 @@ describe("rule-based recommendations (live Open Library)", () => {
     it(testProfile.name, async () => {
       const favorites = await favoriteBooks(testProfile.favorites);
       const profile = buildProfile(questions, testProfile.answers, favorites);
-      const picks = await generateRuleBased(profile);
+      const picks = await generateRecommendations(profile);
 
       console.log(
         `\n${testProfile.name}\n` +

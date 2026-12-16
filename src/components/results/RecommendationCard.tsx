@@ -90,6 +90,12 @@ export function RecommendationCard({
         <div className="mt-5 border-l-2 border-gold pl-4">
           <h3 className="text-sm font-medium text-ink">Why it fits</h3>
           <p className="mt-1 text-ink">{explanation}</p>
+          {source === "ai" && (
+            <p className="mt-2 text-xs text-ink-soft">
+              Chosen by a small AI model on this computer from books our matching rules found. AI notes can get
+              details wrong, so check the Open Library details below.
+            </p>
+          )}
         </div>
 
         <div className="mt-5">
