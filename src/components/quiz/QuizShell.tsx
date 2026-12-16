@@ -178,6 +178,8 @@ export function QuizShell({ questions }: { questions: Question[] }) {
   if (phase.kind === "loading") {
     return (
       <div role="status" className="space-y-4" aria-label="Getting your quiz ready">
+        {/* The page keeps a main heading while the first question loads. */}
+        <h1 className="sr-only">Find your next book</h1>
         <div className="h-3 w-40 animate-pulse bg-ink/10 motion-reduce:animate-none" />
         <div className="h-12 w-full max-w-lg animate-pulse bg-ink/10 motion-reduce:animate-none" />
         <p className="text-ink-soft">Getting your quiz ready…</p>

@@ -37,6 +37,14 @@ describe("parseSearchResponse (real saved response)", () => {
     expect(austen.map((b) => b.key)).toEqual(["/works/OL66554W"]);
   });
 
+  it("treats “&” and “and” in a title as the same book", () => {
+    const docs = [
+      { key: "/works/OL1W", title: "Legends & Lattes", author_name: ["Travis Baldree"] },
+      { key: "/works/OL2W", title: "Legends and Lattes", author_name: ["Travis Baldree"] },
+    ];
+    expect(parseSearchResponse({ docs }, 5).map((b) => b.key)).toEqual(["/works/OL1W"]);
+  });
+
   it("keeps Open Library's relevance order and different books", () => {
     expect(books.map((b) => b.title)).toContain("Pride and Prejudice and Zombies");
     expect(books.length).toBe(fixture.docs.length - 1);
@@ -122,19 +130,21 @@ describe("helpers", () => {
 });
 
 describe("buildSearchQuery", () => {
-  it("adds a wildcard to the last word so partial words match", () => {
-    expect(buildSearchQuery("Toni  Morr")).toBe("toni morr*");
-    expect(buildSearchQuery("the hobbit")).toBe("the hobbit*");
+  it("matches the last word as typed or as the start of a longer word", () => {
+    expect(buildSearchQuery("Toni  Morr")).toBe("toni (morr OR morr*)");
+    expect(buildSearchQuery("the hobbit")).toBe("the (hobbit OR hobbit*)");
+    // Open Library stores "lattes" shortened, so "lattes*" alone finds nothing.
+    expect(buildSearchQuery("legends and lattes")).toBe("legends and (lattes OR lattes*)");
   });
 
   it("removes search syntax characters", () => {
-    expect(buildSearchQuery('title:"dune" OR (key:/works/OL1W)')).toBe("title dune or key works ol1w*");
+    expect(buildSearchQuery('title:"dune" OR (key:/works/OL1W)')).toBe("title dune or key works (ol1w OR ol1w*)");
     expect(buildSearchQuery("***")).toBe("");
   });
 
   it("keeps accented letters and apostrophes", () => {
-    expect(buildSearchQuery("García Márquez")).toBe("garcía márquez*");
-    expect(buildSearchQuery("ender's game")).toBe("ender's game*");
+    expect(buildSearchQuery("García Márquez")).toBe("garcía (márquez OR márquez*)");
+    expect(buildSearchQuery("ender's game")).toBe("ender's (game OR game*)");
   });
 
   it("doesn't add a wildcard to a single letter", () => {

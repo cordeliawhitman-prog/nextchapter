@@ -197,7 +197,8 @@ export function SavedBooksView() {
                     <p className="mt-1 text-sm text-ink-soft">Saved {savedOn(item.savedAt)}</p>
                     <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
                       <a href={workUrl(book.key)} target="_blank" rel="noopener noreferrer" className={linkClasses}>
-                        View on Open Library <span aria-hidden="true">↗</span>
+                        View on Open Library<span className="sr-only">: {book.title}</span>{" "}
+                        <span aria-hidden="true">↗</span>
                         <span className="sr-only">(opens in a new tab)</span>
                       </a>
                       <button

@@ -135,6 +135,8 @@ export function RecommendationCard({
           >
             <BookmarkIcon filled={saved} />
             {saved ? "Saved" : "Save"}
+            {/* Button names include the title so a list of buttons still makes sense. */}
+            <span className="sr-only">: {book.title}</span>
           </button>
           <button
             type="button"
@@ -144,6 +146,7 @@ export function RecommendationCard({
             className={actionClasses}
           >
             {pending === "more_like_this" ? "Finding similar books…" : "More like this"}
+            <span className="sr-only">: {book.title}</span>
           </button>
           <button
             type="button"
@@ -153,6 +156,7 @@ export function RecommendationCard({
             className={actionClasses}
           >
             {pending === "not_for_me" ? "Finding a replacement…" : "Not for me"}
+            <span className="sr-only">: {book.title}</span>
           </button>
           <a
             href={workUrl(book.key)}
@@ -161,6 +165,7 @@ export function RecommendationCard({
             className="inline-flex items-center gap-1.5 text-forest underline decoration-gold decoration-2 underline-offset-4 hover:decoration-forest sm:ml-2"
           >
             View on Open Library
+            <span className="sr-only">: {book.title}</span>
             <span aria-hidden="true">↗</span>
             <span className="sr-only">(opens in a new tab)</span>
           </a>

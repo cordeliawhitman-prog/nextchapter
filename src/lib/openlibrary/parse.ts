@@ -122,7 +122,8 @@ export function parseSearchResponse(raw: unknown, limit: number): BookSummary[] 
   for (const rawDoc of parsed.data.docs) {
     const book = parseSearchDoc(rawDoc);
     if (!book || seenKeys.has(book.key)) continue;
-    const titleAuthor = `${normalizeText(book.title)}|${normalizeText(book.authors[0] ?? "")}`;
+    // "Legends & Lattes" and "Legends and Lattes" are the same book listed twice.
+    const titleAuthor = `${normalizeText(book.title.replace(/&/g, " and "))}|${normalizeText(book.authors[0] ?? "")}`;
     if (seenTitles.has(titleAuthor)) continue;
     seenKeys.add(book.key);
     seenTitles.add(titleAuthor);
@@ -162,8 +163,11 @@ export function workUrl(key: string): string {
 /**
  * Builds the search.json query from what the reader typed. Characters that
  * Open Library treats as search syntax are removed (so typing a quote or
- * colon can't break the search), and the last word gets a wildcard so results
- * appear while a word is still being typed ("toni morr" finds Toni Morrison).
+ * colon can't break the search). The last word matches either as typed or as
+ * the start of a longer word, so results appear while a word is still being
+ * typed ("toni morr" finds Toni Morrison). The whole word is kept too because
+ * Open Library shortens indexed words ("lattes" is stored as "latt"), which a
+ * wildcard alone would miss.
  */
 export function buildSearchQuery(text: string): string {
   const words = text
@@ -173,7 +177,7 @@ export function buildSearchQuery(text: string): string {
     .filter(Boolean);
   if (words.length === 0) return "";
   const last = words[words.length - 1];
-  if (last.length >= 2 && /^[\p{L}\p{N}']+$/u.test(last)) words[words.length - 1] = `${last}*`;
+  if (last.length >= 2 && /^[\p{L}\p{N}']+$/u.test(last)) words[words.length - 1] = `(${last} OR ${last}*)`;
   return words.join(" ");
 }
 

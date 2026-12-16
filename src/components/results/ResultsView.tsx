@@ -6,7 +6,7 @@ import { ResultsList } from "@/components/results/ResultsList";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import type { ApiError } from "@/lib/books/api";
-import type { RecommendationsResponse } from "@/lib/recommend/types";
+import { visibleRecommendations, type RecommendationsResponse } from "@/lib/recommend/types";
 import { listSavedKeys } from "@/lib/saved/store";
 import { ensureAnonymousSession } from "@/lib/session/anonymous";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
@@ -63,9 +63,9 @@ async function latestCompletedSession(): Promise<string | null> {
 
 function ResultsLoading() {
   return (
-    <div role="status" aria-live="polite">
+    <div>
       <p className="text-lg text-ink">Searching Open Library for books that match your answers…</p>
-      <p className="mt-1 text-ink-soft">This can take up to 20 seconds.</p>
+      <p className="mt-1 text-ink-soft">This usually takes 10 to 30 seconds.</p>
       <div className="mt-10 space-y-10" aria-hidden="true">
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex gap-6 border-t border-rule pt-10">
@@ -108,6 +108,27 @@ export function ResultsView() {
     Promise.resolve().then(load);
   }, [load]);
 
+  // Stays on the page while the content below changes, so screen readers hear
+  // both "searching" and "found" (a status that disappears is never read).
+  const count = state.kind === "ready" ? visibleRecommendations(state.data.recommendations).length : 0;
+  const status =
+    state.kind === "loading"
+      ? "Searching Open Library for books that match your answers. This usually takes 10 to 30 seconds."
+      : state.kind === "ready"
+        ? `Found ${count} ${count === 1 ? "book" : "books"} for you.`
+        : "";
+
+  return (
+    <>
+      <p role="status" className="sr-only">
+        {status}
+      </p>
+      <ResultsContent state={state} load={load} />
+    </>
+  );
+}
+
+function ResultsContent({ state, load }: { state: State; load: () => void }) {
   if (state.kind === "loading") return <ResultsLoading />;
 
   if (state.kind === "no-quiz") {
