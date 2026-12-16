@@ -50,6 +50,16 @@ Open http://localhost:3000. In Claude Code, the app can also be started from the
 | `npm run verify:db` | Checks the live Supabase database: seed data, anonymous sign-in and row-level security |
 | `npm run verify:recs` | Live checks against Open Library: 10 quiz profiles and 4 refinement checks with the rules alone, then 9 local-AI checks including the fallback (needs Ollama running; about four minutes) |
 
+## Online copy (Vercel, free)
+
+The app can also run on [Vercel](https://vercel.com)'s free Hobby plan, deployed from this GitHub repo. The online copy uses the matching rules only: the local AI needs Ollama on this laptop, so every pick there says *Picked by our matching rules*.
+
+1. In Vercel, choose **Add New › Project**, connect GitHub, and import `nextchapter` (Vercel detects Next.js; keep the default settings).
+2. Before deploying, open **Environment Variables** and add the three Supabase values from `.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`. Don't add the Ollama settings.
+3. Select **Deploy**. Every push to `main` deploys again automatically.
+
+Notes: anyone with the link can use the app. Free projects never get charged; if a monthly allowance runs out, Vercel pauses the project instead. Keep the Supabase project active (see the demo checklist).
+
 ## Demo checklist
 
 ### The day before

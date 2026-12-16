@@ -1,6 +1,7 @@
 import { Bookshelf } from "@/components/home/Bookshelf";
 import { Container } from "@/components/layout/Container";
 import { ButtonLink } from "@/components/ui/ButtonLink";
+import { getAiConfig } from "@/lib/ai/config";
 
 const STEPS = [
   {
@@ -17,6 +18,11 @@ const STEPS = [
   },
 ];
 
+// The online (Vercel) copy has no local AI, so the homepage only promises the AI where it can run.
+const WHO_PICKED = getAiConfig().enabled
+  ? "Picks come from a small AI model running on this computer or, when it's off, from our matching rules. Each result says which."
+  : "Picks come from our matching rules, which compare your answers with Open Library's subject tags, page counts and reader shelves. Each result says how it was picked.";
+
 const PROMISES = [
   {
     title: "Every book is real",
@@ -24,7 +30,7 @@ const PROMISES = [
   },
   {
     title: "You'll know who picked it",
-    body: "Picks come from a small AI model running on this computer or, when it's off, from our matching rules. Each result says which.",
+    body: WHO_PICKED,
   },
   {
     title: "No account, no cost",

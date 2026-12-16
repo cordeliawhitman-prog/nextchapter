@@ -12,7 +12,7 @@ NextChapter is an MIS325 final project: an adaptive book-recommendation quiz tha
 
 ## Hard constraints
 - **$0 budget.** Free tiers and free/open-source tools only. Never enable billing or configure paid services.
-- **Local only.** Runs via `npm run dev` (Claude Code preview: `.claude/launch.json`). No Vercel, public hosting or custom domains.
+- **Local first, plus one free Vercel copy.** Develop and demo with `npm run dev` (Claude Code preview: `.claude/launch.json`). The student approved (2026-12-15) an online copy on Vercel's free Hobby plan, deployed from the private GitHub repo; it runs without the local AI (matching rules only). No paid Vercel features, no custom domains, no other hosting.
 - AI = **Ollama running locally**, with a **rule-based fallback** that always works. Gemini only if Ollama proves unsuitable, and only after asking.
 - **Never fabricate** book titles, authors, descriptions, page counts or other catalog data. Every recommendation must be a verified Open Library work; the AI may only choose from verified candidate IDs.
 - **Never claim content filtering is guaranteed.** Open Library subject data is incomplete; use "best-effort" wording.

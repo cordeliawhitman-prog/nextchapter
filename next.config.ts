@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   images: {
+    // On Vercel, covers load straight from Open Library so they don't use the
+    // free plan's image-optimization allowance. Locally nothing changes.
+    unoptimized: process.env.VERCEL === "1",
     // Only Open Library covers, fetched by cover ID, may be shown.
     remotePatterns: [
       {
