@@ -2,12 +2,12 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { CopyListButton } from "@/components/results/CopyListButton";
-import { RecommendationCard } from "@/components/results/RecommendationCard";
+import { ResultsList } from "@/components/results/ResultsList";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import type { ApiError } from "@/lib/books/api";
 import type { RecommendationsResponse } from "@/lib/recommend/types";
+import { listSavedKeys } from "@/lib/saved/store";
 import { ensureAnonymousSession } from "@/lib/session/anonymous";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 
@@ -15,7 +15,12 @@ type State =
   | { kind: "loading" }
   | { kind: "no-quiz" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; data: RecommendationsResponse };
+  | {
+      kind: "ready";
+      sessionId: string;
+      data: RecommendationsResponse;
+      savedKeys: string[];
+    };
 
 // One request per quiz at a time (React may run the effect twice in development).
 const pending = new Map<string, Promise<RecommendationsResponse>>();
@@ -89,7 +94,11 @@ export function ResultsView() {
           setState({ kind: "no-quiz" });
           return;
         }
-        return fetchRecommendations(sessionId).then((data) => setState({ kind: "ready", data }));
+        // Saved books only mark the picks; if they fail to load, the picks still show.
+        const savedKeys = listSavedKeys(getBrowserSupabase()).catch(() => [] as string[]);
+        return Promise.all([fetchRecommendations(sessionId), savedKeys]).then(([data, keys]) =>
+          setState({ kind: "ready", sessionId, data, savedKeys: keys }),
+        );
       })
       .catch((error: Error) => setState({ kind: "error", message: error.message }));
   }, [sessionParam]);
@@ -129,38 +138,12 @@ export function ResultsView() {
     );
   }
 
-  const { recommendations, skipped } = state.data;
   return (
-    <div>
-      <p className="max-w-2xl text-lg text-ink-soft">
-        {recommendations.length} real books from the Open Library catalog, chosen from your answers. Each one says
-        how it was picked and why.
-      </p>
-
-      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-4">
-        <CopyListButton recommendations={recommendations} />
-        <ButtonLink href="/quiz" variant="quiet">
-          Retake the quiz
-        </ButtonLink>
-      </div>
-
-      {skipped.length > 0 && (
-        <p className="mt-8 max-w-2xl border-l-2 border-burgundy pl-4 text-sm text-ink-soft">
-          We left out books that Open Library tags with things you wanted to skip ({skipped.join(", ").toLowerCase()}).
-          Catalog tags are incomplete, so this is a best effort: check a book&apos;s details before you start it.
-        </p>
-      )}
-
-      <div className="mt-10">
-        {recommendations.map((recommendation) => (
-          <RecommendationCard key={recommendation.book.key} recommendation={recommendation} />
-        ))}
-      </div>
-
-      <p className="border-t border-rule pt-6 text-sm text-ink-soft">
-        Picks come from matching your answers against Open Library&apos;s subject tags, page counts and reader shelves.
-        Book details and descriptions are shown exactly as Open Library has them.
-      </p>
-    </div>
+    <ResultsList
+      key={state.sessionId}
+      sessionId={state.sessionId}
+      initial={state.data}
+      initialSaved={state.savedKeys}
+    />
   );
 }

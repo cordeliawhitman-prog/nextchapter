@@ -1,15 +1,11 @@
 import { z } from "zod";
 import { OPEN_LIBRARY_MESSAGES, type ApiError } from "@/lib/books/api";
 import { cacheBooksWithDescriptions } from "@/lib/books/cache";
-import { loadBooksByKeys } from "@/lib/books/read";
 import { OpenLibraryError } from "@/lib/openlibrary/client";
-import { getActiveQuestions } from "@/lib/quiz/questions";
-import { cleanFavoriteKeys } from "@/lib/quiz/session";
 import { generateRuleBased } from "@/lib/recommend/generate";
-import { buildProfile } from "@/lib/recommend/profile";
+import { loadSessionContext } from "@/lib/recommend/session-context";
 import { readRecommendations, saveRecommendations } from "@/lib/recommend/store";
-import type { RecommendationsResponse } from "@/lib/recommend/types";
-import type { Answers } from "@/lib/quiz/engine";
+import { MAX_SESSION_BOOKS, type RecommendationsResponse } from "@/lib/recommend/types";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 const bodySchema = z.object({ sessionId: z.uuid() });
@@ -30,27 +26,18 @@ export async function POST(request: Request) {
   if (!body.success) return fail("That quiz couldn't be found.", 400);
   const { sessionId } = body.data;
 
-  // Row-level security returns nothing if this session belongs to someone else.
-  const { data: session, error: sessionError } = await supabase
-    .from("quiz_sessions")
-    .select("id, answers, favorite_book_keys, status")
-    .eq("id", sessionId)
-    .maybeSingle();
-  if (sessionError) return fail("Couldn't load your quiz. Try again in a moment.", 500);
-  if (!session) return fail("That quiz couldn't be found.", 404);
-  if (session.status !== "completed") return fail("Finish the quiz first, then we'll find your books.", 409);
-
   try {
-    const [questions, favorites] = await Promise.all([
-      getActiveQuestions(),
-      loadBooksByKeys(supabase, cleanFavoriteKeys(session.favorite_book_keys)),
-    ]);
-    const profile = buildProfile(questions, (session.answers ?? {}) as Answers, favorites);
-    const skipped = profile.avoid.map((group) => group.label);
+    const context = await loadSessionContext(supabase, sessionId);
+    if (!context.ok) return fail(context.error, context.status);
+    const { profile, skipped } = context;
 
     const existing = await readRecommendations(supabase, sessionId);
     if (existing.length > 0) {
-      return Response.json({ recommendations: existing, skipped } satisfies RecommendationsResponse);
+      return Response.json({
+        recommendations: existing,
+        skipped,
+        canRefine: existing.length < MAX_SESSION_BOOKS,
+      } satisfies RecommendationsResponse);
     }
 
     const picks = await generateRuleBased(profile);
@@ -63,7 +50,11 @@ export async function POST(request: Request) {
     await cacheBooksWithDescriptions(picks);
     await saveRecommendations(supabase, sessionId, picks);
     const saved = await readRecommendations(supabase, sessionId);
-    return Response.json({ recommendations: saved, skipped } satisfies RecommendationsResponse);
+    return Response.json({
+      recommendations: saved,
+      skipped,
+      canRefine: saved.length < MAX_SESSION_BOOKS,
+    } satisfies RecommendationsResponse);
   } catch (error) {
     if (error instanceof OpenLibraryError) {
       return fail(OPEN_LIBRARY_MESSAGES[error.kind], error.kind === "timeout" ? 504 : 502);

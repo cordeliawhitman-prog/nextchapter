@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { formatAsText } from "@/lib/recommend/share";
-import type { Recommendation } from "@/lib/recommend/types";
 
 /** Older browsers, or pages without clipboard permission: copy via a hidden text box. */
 function copyWithTextarea(text: string): boolean {
@@ -21,23 +19,26 @@ function copyWithTextarea(text: string): boolean {
   }
 }
 
-/** Copies the list as plain text, ready to paste into a message or notes. */
-export function CopyListButton({ recommendations }: { recommendations: Recommendation[] }) {
+/** Copies a book list as plain text, ready to paste into a message or notes. */
+export function CopyListButton({ text, count }: { text: () => string; count: number }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const reset = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => () => {
-    if (reset.current) clearTimeout(reset.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (reset.current) clearTimeout(reset.current);
+    },
+    [],
+  );
 
   async function copy() {
-    const text = formatAsText(recommendations);
+    const value = text();
     let ok = false;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(value);
       ok = true;
     } catch {
-      ok = copyWithTextarea(text);
+      ok = copyWithTextarea(value);
     }
     setStatus(ok ? "copied" : "failed");
     if (reset.current) clearTimeout(reset.current);
@@ -46,12 +47,11 @@ export function CopyListButton({ recommendations }: { recommendations: Recommend
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Button variant="secondary" onClick={copy}>
+      <Button variant="secondary" onClick={copy} disabled={count === 0}>
         Copy list as text
       </Button>
       <span aria-live="polite" className={`text-sm ${status === "failed" ? "text-burgundy" : "text-ink-soft"}`}>
-        {status === "copied" &&
-          `Copied ${recommendations.length} ${recommendations.length === 1 ? "book" : "books"}. Paste it anywhere.`}
+        {status === "copied" && `Copied ${count} ${count === 1 ? "book" : "books"}. Paste it anywhere.`}
         {status === "failed" && "Couldn't copy automatically. Select the titles on this page to copy them."}
       </span>
     </div>

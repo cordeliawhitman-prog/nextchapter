@@ -36,6 +36,21 @@ export function explain(profile: Profile, scored: Scored): string {
   const moods = ofKind(reasons, "mood");
   const shelfWord = profile.format === "nonfiction" ? "topics" : profile.format === "fiction" ? "shelves" : "interests";
 
+  // "More like this" picks say first which book they resemble, and how.
+  const likeAuthor = ofKind(reasons, "likeAuthor")[0];
+  const likeSubjects = ofKind(reasons, "likeSubjects")[0];
+  if (likeAuthor || likeSubjects) {
+    const title = (likeAuthor ?? likeSubjects)!.title;
+    const tags = likeSubjects ? `Open Library tags both books with ${list(likeSubjects.subjects.map(quote))}` : "";
+    if (likeAuthor && likeSubjects) {
+      sentences.push(`You asked for more like ${title}: it's also by ${likeAuthor.author}, and ${tags}.`);
+    } else if (likeAuthor) {
+      sentences.push(`You asked for more like ${title}: it's also by ${likeAuthor.author}.`);
+    } else {
+      sentences.push(`You asked for more like ${title}: ${tags}.`);
+    }
+  }
+
   if (interests.length > 0 || moods.length > 0) {
     const words = [...new Set([...interests, ...moods].map((r) => r.tag.toLowerCase()))].slice(0, 3);
     const parts: string[] = [];

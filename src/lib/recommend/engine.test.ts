@@ -11,7 +11,7 @@ import {
 import { explain } from "@/lib/recommend/explain";
 import { findSubject, indexSubjects, subjectKey } from "@/lib/recommend/match";
 import { buildProfile, type Profile } from "@/lib/recommend/profile";
-import { buildFallbackQueries, buildQueries, specificSubjects } from "@/lib/recommend/queries";
+import { buildFallbackQueries, buildLikeQueries, buildQueries, specificSubjects } from "@/lib/recommend/queries";
 import type { Question } from "@/lib/quiz/types";
 
 // --- test data ------------------------------------------------------------
@@ -373,5 +373,129 @@ describe("explain", () => {
   it("never comes out empty", () => {
     const scored = scoreCandidate(FANTASY_COZY, candidate(["Cooking"], { pageCount: null }, { readingLogCount: 0 }));
     expect(explain(FANTASY_COZY, scored)).toBe("It came up in Open Library searches based on your answers.");
+  });
+});
+
+describe("refinement (More like this / Not for me)", () => {
+  const liked = book({ title: "Legends & Lattes", authorKeys: ["OL9A"], subjects: ["Fantasy", "Coffee shops", "Orcs"] });
+
+  it("rewards sharing the liked book's author or specific subjects, and records why", () => {
+    const steer = { target: liked, disliked: [], shown: [liked] };
+    const sameAuthor = scoreCandidate(FANTASY_COZY, candidate(["Fantasy"], { authorKeys: ["OL9A"] }), steer);
+    const sharesTags = scoreCandidate(FANTASY_COZY, candidate(["Fantasy", "Coffee shops", "Orcs"]), steer);
+    const unrelated = scoreCandidate(FANTASY_COZY, candidate(["Fantasy", "Dragons"]), steer);
+    expect(sameAuthor.reasons.some((r) => r.kind === "likeAuthor")).toBe(true);
+    expect(sharesTags.reasons).toContainEqual({
+      kind: "likeSubjects",
+      title: "Legends & Lattes",
+      subjects: ["Coffee shops", "Orcs"],
+    });
+    expect(unrelated.reasons.some((r) => r.kind === "likeAuthor" || r.kind === "likeSubjects")).toBe(false);
+    expect(sharesTags.score).toBeGreaterThan(unrelated.score + 4);
+  });
+
+  it("leaves out books by a Not for me author and marks down books much like it", () => {
+    const rejected = book({ authorKeys: ["OL77A"], subjects: ["Vampires", "Gothic fiction", "Fantasy"] });
+    const steer = { disliked: [rejected], shown: [rejected] };
+    expect(exclusionReason(FANTASY_COZY, candidate(["Fantasy"], { authorKeys: ["OL77A"] }), { steer })).toBe(
+      "by an author marked Not for me",
+    );
+    const similar = scoreCandidate(FANTASY_COZY, candidate(["Fantasy", "Vampires", "Gothic fiction"]), steer);
+    const different = scoreCandidate(FANTASY_COZY, candidate(["Fantasy", "Dragons", "Wizards"]), steer);
+    expect(similar.score).toBeLessThan(different.score);
+  });
+
+  it("skips other listings of a book already shown", () => {
+    const shown = book({ title: "Pride and Prejudice", authors: ["Jane Austen"] });
+    const relisted = candidate(["Fiction"], { title: "Pride & Prejudice", authors: ["Jane Austen"] });
+    expect(exclusionReason(FANTASY_COZY, relisted, { steer: { disliked: [], shown: [shown] } })).toBe(
+      "another listing of a book already shown",
+    );
+  });
+
+  it("avoids the authors and series of books already on the page", () => {
+    const onPage = book({ title: "The Name of the Wind", authorKeys: ["OL5A"] });
+    const ranked = rankCandidates(FANTASY_COZY, [
+      candidate(["Fantasy"], { title: "The Wise Man's Fear", authorKeys: ["OL5A"] }),
+      candidate(["Fantasy"], { title: "The Name of the Wind 2", authorKeys: ["OL6A"] }),
+      candidate(["Fantasy"], { title: "Something Else", authorKeys: ["OL7A"] }),
+    ]);
+    const picks = selectPicks(FANTASY_COZY, ranked, 3, { taken: [onPage], byInterest: false });
+    expect(picks.map((p) => p.candidate.book.title)).toEqual(["Something Else"]);
+  });
+
+  it("searches by the liked book's specific subjects and its author", () => {
+    const queries = buildLikeQueries(FANTASY_COZY, liked);
+    expect(queries[0]).toBe("subject_key:coffee_shops subject_key:orcs language:eng");
+    expect(queries).toContain("subject_key:coffee_shops language:eng");
+    expect(queries).toContain("author_key:OL9A language:eng");
+    // Author keys that don't look like Open Library keys are never put in a query.
+    expect(buildLikeQueries(FANTASY_COZY, { ...liked, authorKeys: ["OL9A language:fre"] }).join(" ")).not.toContain(
+      "author_key",
+    );
+  });
+
+  it("says which book a More like this pick resembles, using real shared tags", () => {
+    const steer = { target: liked, disliked: [], shown: [liked] };
+    const scored = scoreCandidate(
+      FANTASY_COZY,
+      candidate(["Fantasy", "Coffee shops", "Orcs"], { authors: ["Travis Baldree"], authorKeys: ["OL9A"] }),
+      steer,
+    );
+    expect(explain(FANTASY_COZY, scored).split(". ")[0]).toBe(
+      "You asked for more like Legends & Lattes: it's also by Travis Baldree, and Open Library tags both books with “Coffee shops” and “Orcs”",
+    );
+  });
+});
+
+describe("refinement quality", () => {
+  it("skips an omnibus that contains a book already shown", () => {
+    const shown = book({ title: "The Da Vinci Code", authors: ["Dan Brown"], authorKeys: ["OL39307A"] });
+    const omnibus = candidate(["Thrillers"], {
+      title: "Novels (Angels & Demons / Da Vinci Code)",
+      authors: ["Dan Brown"],
+      authorKeys: ["OL39307A"],
+    });
+    expect(exclusionReason(FANTASY_COZY, omnibus, { steer: { disliked: [], shown: [shown] } })).toBe(
+      "a collection including a book already shown",
+    );
+    // A different author's book with a similar phrase in its title is fine.
+    const other = candidate(["Thrillers"], { title: "Code Breakers of the Da Vinci Code", authorKeys: ["OL1A"] });
+    expect(exclusionReason(FANTASY_COZY, other, { steer: { disliked: [], shown: [shown] } })).toBeNull();
+  });
+
+  it("ignores catalog fields like series: when comparing books", () => {
+    expect(specificSubjects(["series:Legends & Lattes", "Orcs"])).toEqual(["Orcs"]);
+  });
+
+  it("doesn't treat a shared genre or mood tag as similarity", () => {
+    // "Mystery" is a genre the test quiz offers, though this reader didn't pick it.
+    const liked = book({ subjects: ["Mystery", "Fantasy", "Coffee shops"] });
+    const scored = scoreCandidate(FANTASY_COZY, candidate(["Fantasy", "Mystery"]), {
+      target: liked,
+      disliked: [],
+      shown: [liked],
+    });
+    expect(scored.reasons.some((r) => r.kind === "likeSubjects")).toBe(false);
+  });
+
+  it("doesn't mark down the reader's own genre after Not for me", () => {
+    const rejected = book({ authorKeys: ["OL77A"], subjects: ["Fantasy", "Cozy", "Friendship"] });
+    const steer = { disliked: [rejected], shown: [rejected] };
+    const plain = scoreCandidate(FANTASY_COZY, candidate(["Fantasy", "Cozy", "Friendship"]));
+    const steered = scoreCandidate(FANTASY_COZY, candidate(["Fantasy", "Cozy", "Friendship"]), steer);
+    expect(steered.score).toBe(plain.score);
+  });
+});
+
+describe("audience", () => {
+  it("leaves out children's books for adult readers but keeps young adult ones, marked down", () => {
+    expect(exclusionReason(FANTASY_COZY, candidate(["Fantasy", "Juvenile fiction", "Young adult fiction"]))).toBe(
+      "a children's book for an adult reader (tagged “Juvenile fiction”)",
+    );
+    expect(exclusionReason(FANTASY_COZY, candidate(["Fantasy", "Young adult fiction"]))).toBeNull();
+    const adultBook = scoreCandidate(FANTASY_COZY, candidate(["Fantasy"]));
+    const youngAdult = scoreCandidate(FANTASY_COZY, candidate(["Fantasy", "Young adult fiction"]));
+    expect(youngAdult.score).toBeLessThan(adultBook.score);
   });
 });

@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
-import { PageIntro } from "@/components/layout/PageIntro";
-import { ButtonLink } from "@/components/ui/ButtonLink";
+import { Container } from "@/components/layout/Container";
+import { SavedBooksView } from "@/components/saved/SavedBooksView";
 
 export const metadata: Metadata = { title: "Saved books" };
 
-// Placeholder until saved books are built in Phase 6.
 export default function SavedPage() {
   return (
-    <PageIntro
-      title="Saved books"
-      actions={<ButtonLink href="/quiz">Find My Next Book</ButtonLink>}
-    >
-      <p>
-        Books you save from your recommendations will appear here, in this
-        browser, whenever you come back. You haven&apos;t saved any yet.
-      </p>
-    </PageIntro>
+    <section className="pt-10 pb-16 sm:pt-16">
+      <Container>
+        <div className="max-w-4xl">
+          <h1 className="text-5xl text-ink sm:text-6xl">Saved books</h1>
+          {/* Saved books belong to this browser's anonymous session, so they load in the browser. */}
+          <div className="mt-4">
+            <SavedBooksView />
+          </div>
+        </div>
+      </Container>
+    </section>
   );
 }

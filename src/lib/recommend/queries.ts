@@ -3,7 +3,7 @@
  * Each query asks for English editions; nonfiction readers' queries leave
  * out books tagged as fiction.
  */
-import { normalizeText } from "@/lib/openlibrary/parse";
+import { normalizeText, type BookSummary } from "@/lib/openlibrary/parse";
 import { subjectKey } from "@/lib/recommend/match";
 import type { Profile } from "@/lib/recommend/profile";
 import { isGenericSubject } from "@/lib/recommend/vocabulary";
@@ -26,15 +26,45 @@ export function specificSubjects(subjects: string[], avoidTags: string[] = []): 
     const n = normalizeText(subject);
     if (!n || isGenericSubject(n) || n.split(" ").length > 3) return false;
     if (/\d/.test(n) || subject.includes(",")) return false; // dated or catalog-style headings
+    if (/^[a-z_]+:/i.test(subject.trim())) return false; // catalog fields such as "series:Discworld"
     return !avoid.some((a) => ` ${n} `.includes(` ${a} `));
   });
+}
+
+function youngAdultFilter(profile: Profile): string {
+  return profile.audience === "ya" && profile.format !== "nonfiction" ? ' subject:"young adult"' : "";
+}
+
+const AUTHOR_KEY_PATTERN = /^OL\d+A$/;
+
+/**
+ * Searches for "More like this": the book's specific subjects (together and
+ * one at a time) and its author. The reader's skip list still applies.
+ */
+export function buildLikeQueries(profile: Profile, target: BookSummary): string[] {
+  const suffix = base(profile);
+  const youngAdult = youngAdultFilter(profile);
+  // Genre and mood tags say little about this one book (the main searches cover them).
+  const broad = new Set([
+    ...profile.broadTags,
+    ...[...profile.interests, ...profile.moods].flatMap((g) => g.tags).map(normalizeText),
+  ]);
+  const subjects = specificSubjects(target.subjects, profile.avoid.flatMap((a) => a.tags))
+    .filter((subject) => !broad.has(normalizeText(subject)))
+    .slice(0, 3);
+  const queries: string[] = [];
+  if (subjects.length >= 2) queries.push(`${key(subjects[0])} ${key(subjects[1])}${suffix}`);
+  for (const subject of subjects) queries.push(`${key(subject)}${youngAdult}${suffix}`);
+  const author = target.authorKeys.find((k) => AUTHOR_KEY_PATTERN.test(k));
+  if (author) queries.push(`author_key:${author}${suffix}`);
+  return [...new Set(queries)].slice(0, 5);
 }
 
 /** The main searches for a profile, most important first. */
 export function buildQueries(profile: Profile): string[] {
   const queries: string[] = [];
   const suffix = base(profile);
-  const youngAdult = profile.audience === "ya" && profile.format !== "nonfiction" ? ' subject:"young adult"' : "";
+  const youngAdult = youngAdultFilter(profile);
 
   for (const interest of profile.interests) {
     queries.push(`${key(interest.tags[0])}${youngAdult}${suffix}`);
